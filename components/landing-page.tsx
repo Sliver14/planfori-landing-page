@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import {
   ArrowDown,
   ArrowRight,
@@ -543,6 +544,9 @@ export default function LandingPage() {
             </a>
           </nav>
           <div className="nav-actions">
+            <Link className="button button-outline nav-cta" href="/app" onClick={() => track("nav_web_app_click")}>
+              Get Started
+            </Link>
             <a className="button button-dark nav-cta" href="#waitlist" onClick={() => track("nav_early_access_click")}>
               Get early access <ArrowUpRight size={15} />
             </a>
@@ -580,6 +584,9 @@ export default function LandingPage() {
             <a className="button button-primary" href="#waitlist" onClick={() => track("hero_primary_cta")}>
               Join early access <ArrowRight size={17} />
             </a>
+            <Link className="button button-dark" href="/app" onClick={() => track("hero_web_app_click")}>
+              Try Interactive Web App <ArrowUpRight size={16} />
+            </Link>
             <a className="button button-quiet" href="#how-it-works">
               See how it works <ArrowDown size={15} />
             </a>
