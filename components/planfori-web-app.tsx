@@ -183,11 +183,20 @@ interface ClientItem {
   p: string
 }
 
+interface UserProfile {
+  name?: string
+  phone?: string
+  city?: string
+  brand?: string
+  avatarUrl?: string
+}
+
 interface AppState {
   screen: Screen
   type: AccountType | null
   country: CountryCode
   email: string
+  profile?: UserProfile
   events: EventData[]
   clients: ClientItem[]
   cur: number | null
@@ -1777,49 +1786,275 @@ export default function PlanforiWebApp() {
               ) : null}
 
               {state.nav === "me" ? (
-                <div className="max-w-md space-y-4">
-                  <h1 className="text-2xl font-extrabold text-[#161616]">Profile &amp; Settings</h1>
-                  <div className="pf-card flex items-center gap-4">
-                    <span className="w-12 h-12 rounded-2xl bg-[#161616] text-white font-bold text-lg flex items-center justify-center">
-                      {(state.email || "D").charAt(0).toUpperCase()}
-                    </span>
-                    <div>
-                      <div className="font-bold text-[#161616]">{state.email || "Demo User"}</div>
-                      <div className="text-xs text-[#475467] mt-0.5">
-                        {state.type === "pro" ? "Professional Planner" : "Individual Host"} ·{" "}
-                        {state.country === "NG" ? "Nigeria (₦)" : "Ghana (GH₵)"}
+                (() => {
+                  const displayName = state.profile?.name || state.email?.split("@")[0] || "Demo User"
+                  const totalGuestsAll = state.events.reduce((s, e) => s + (e.guests || 0), 0)
+                  const totalBudgetAll = state.events.reduce((s, e) => s + (e.budget || 0), 0)
+                  const totalGiftsAll = state.events.reduce(
+                    (s, e) =>
+                      s +
+                      (e.giftContributions ?? []).reduce(
+                        (gs, g) => gs + (Number(g.amount) || 0),
+                        0
+                      ),
+                    0
+                  )
+
+                  const patchProfile = (patch: Partial<UserProfile>) => {
+                    setState((p) => ({
+                      ...p,
+                      profile: { ...(p.profile ?? {}), ...patch },
+                    }))
+                  }
+
+                  return (
+                    <div className="max-w-4xl space-y-5 pf-fade-in">
+                      {/* Profile Hero Banner */}
+                      <div className="pf-hero-banner">
+                        <div className="flex items-center gap-4 min-w-0">
+                          <label className="relative group cursor-pointer shrink-0">
+                            {state.profile?.avatarUrl ? (
+                              <img
+                                src={state.profile.avatarUrl}
+                                alt={displayName}
+                                className="w-16 h-16 rounded-2xl object-cover border-2 border-[#ffadd9]"
+                              />
+                            ) : (
+                              <span className="w-16 h-16 rounded-2xl bg-[#ffadd9] text-[#161616] font-extrabold text-2xl flex items-center justify-center border-2 border-white">
+                                {displayName.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                            <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-[#161616] border border-[#ffadd9] text-white flex items-center justify-center">
+                              <Camera size={12} />
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                readImageFile(e.target.files?.[0], (url) => {
+                                  patchProfile({ avatarUrl: url })
+                                  triggerToast("Profile photo updated")
+                                })
+                              }
+                            />
+                          </label>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h1 className="text-xl sm:text-2xl font-extrabold text-white truncate">
+                                {displayName}
+                              </h1>
+                              <span className="pf-chip pf-chip-pink">
+                                {state.type === "pro" ? "Pro Planner" : "Host"}
+                              </span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-[#d5d2d6] truncate mt-0.5">
+                              {state.email || "demo@planfori.com"}
+                              {state.profile?.city ? ` · ${state.profile.city}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CountryBadge code={state.country} />
+                          <span className="text-xs font-bold text-[#ffadd9]">
+                            {state.country === "NG" ? "Nigeria (₦)" : "Ghana (GH₵)"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Account Overview Stats */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="pf-stat-card">
+                          <div className="text-xs font-bold text-[#475467]">Events</div>
+                          <div className="text-2xl font-extrabold text-[#161616] mt-1 tabular-nums">
+                            {state.events.length}
+                          </div>
+                        </div>
+                        <div className="pf-stat-card">
+                          <div className="text-xs font-bold text-[#475467]">Total Guests</div>
+                          <div className="text-2xl font-extrabold text-[#161616] mt-1 tabular-nums">
+                            {totalGuestsAll.toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="pf-stat-card">
+                          <div className="text-xs font-bold text-[#475467]">Budgets Managed</div>
+                          <div className="text-xl font-extrabold text-[#161616] mt-1 tabular-nums truncate">
+                            {money(totalBudgetAll)}
+                          </div>
+                        </div>
+                        <div className="pf-stat-card">
+                          <div className="text-xs font-bold text-[#e0559f]">Gifts Received</div>
+                          <div className="text-xl font-extrabold text-[#161616] mt-1 tabular-nums truncate">
+                            {money(totalGiftsAll)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid md:grid-cols-2 gap-5 items-start">
+                        {/* Personal & Brand Details */}
+                        <div className="pf-card space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h2 className="text-base font-extrabold text-[#161616]">Account Details</h2>
+                            <span className="text-[11px] font-semibold text-[#475467]">Auto-saved</span>
+                          </div>
+                          <div>
+                            <label className="pf-label">Full Name</label>
+                            <input
+                              className="pf-input mb-0"
+                              placeholder="Your full name..."
+                              value={state.profile?.name || ""}
+                              onChange={(e) => patchProfile({ name: e.target.value })}
+                            />
+                          </div>
+                          <div>
+                            <label className="pf-label">Email Address</label>
+                            <input
+                              type="email"
+                              className="pf-input mb-0"
+                              placeholder="you@example.com"
+                              value={state.email}
+                              onChange={(e) => setState((p) => ({ ...p, email: e.target.value }))}
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="pf-label">Phone / WhatsApp</label>
+                              <input
+                                className="pf-input mb-0"
+                                placeholder="+234 800..."
+                                value={state.profile?.phone || ""}
+                                onChange={(e) => patchProfile({ phone: e.target.value })}
+                              />
+                            </div>
+                            <div>
+                              <label className="pf-label">City</label>
+                              <input
+                                className="pf-input mb-0"
+                                placeholder={state.country === "GH" ? "Accra" : "Lagos"}
+                                value={state.profile?.city || ""}
+                                onChange={(e) => patchProfile({ city: e.target.value })}
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="pf-label">
+                              {state.type === "pro" ? "Planning Business Name" : "Household / Host Name"}
+                            </label>
+                            <input
+                              className="pf-input mb-0"
+                              placeholder={
+                                state.type === "pro" ? "e.g. Velvet & Co Events" : "e.g. Tola & Femi"
+                              }
+                              value={state.profile?.brand || ""}
+                              onChange={(e) => patchProfile({ brand: e.target.value })}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => triggerToast("Profile saved")}
+                            className="pf-btn pf-btn-primary w-full"
+                          >
+                            Save Profile
+                          </button>
+                        </div>
+
+                        {/* Workspace Preferences & Actions */}
+                        <div className="space-y-4">
+                          <div className="pf-card space-y-3">
+                            <h2 className="text-base font-extrabold text-[#161616]">
+                              Country &amp; Currency
+                            </h2>
+                            <div className="grid grid-cols-2 gap-2.5">
+                              {(
+                                [
+                                  ["NG", "Nigeria", "Naira (₦)"],
+                                  ["GH", "Ghana", "Cedi (GH₵)"],
+                                ] as const
+                              ).map(([code, name, curr]) => (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  onClick={() => {
+                                    setState((p) => ({ ...p, country: code }))
+                                    triggerToast(`Switched to ${name}`)
+                                  }}
+                                  className={`pf-select-card text-left ${
+                                    state.country === code ? "pf-selected" : ""
+                                  }`}
+                                >
+                                  <CountryBadge code={code} />
+                                  <div className="font-extrabold text-sm text-[#161616] mt-2">{name}</div>
+                                  <div className="text-[11px] text-[#475467]">{curr}</div>
+                                </button>
+                              ))}
+                            </div>
+
+                            <h2 className="text-base font-extrabold text-[#161616] pt-2">
+                              Workspace Role
+                            </h2>
+                            <div className="grid grid-cols-2 gap-2.5">
+                              {(
+                                [
+                                  ["ind", "Individual Host", "Planning your own event"],
+                                  ["pro", "Pro Planner", "Managing client events"],
+                                ] as const
+                              ).map(([role, title, desc]) => (
+                                <button
+                                  key={role}
+                                  type="button"
+                                  onClick={() => {
+                                    setState((p) => ({ ...p, type: role }))
+                                    triggerToast(`Switched to ${title}`)
+                                  }}
+                                  className={`pf-select-card text-left ${
+                                    state.type === role ? "pf-selected" : ""
+                                  }`}
+                                >
+                                  <div className="font-extrabold text-xs text-[#161616]">{title}</div>
+                                  <div className="text-[11px] text-[#475467] mt-0.5">{desc}</div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="pf-card bg-[#fdf4e8] space-y-2.5">
+                            <h2 className="text-sm font-extrabold text-[#161616]">Workspace Data</h2>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                className="pf-action-dark"
+                                onClick={() => {
+                                  const blob = new Blob([JSON.stringify(state, null, 2)], {
+                                    type: "application/json",
+                                  })
+                                  const url = URL.createObjectURL(blob)
+                                  const a = document.createElement("a")
+                                  a.href = url
+                                  a.download = "planfori-backup.json"
+                                  a.click()
+                                  URL.revokeObjectURL(url)
+                                  triggerToast("Workspace backup exported")
+                                }}
+                              >
+                                Export Backup JSON
+                              </button>
+                              <button
+                                type="button"
+                                className="pf-btn pf-btn-danger"
+                                onClick={() => {
+                                  localStorage.removeItem(STORAGE_KEY)
+                                  setState(initialEmptyState)
+                                }}
+                              >
+                                <LogOut size={15} /> Sign Out &amp; Reset
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="pf-btn pf-btn-outline w-full"
-                    onClick={() =>
-                      setState((p) => ({ ...p, country: p.country === "NG" ? "GH" : "NG" }))
-                    }
-                  >
-                    Switch Country / Currency ({state.country === "NG" ? "Switch to Ghana GH₵" : "Switch to Nigeria ₦"})
-                  </button>
-                  <button
-                    type="button"
-                    className="pf-btn pf-btn-outline w-full"
-                    onClick={() =>
-                      setState((p) => ({ ...p, type: p.type === "pro" ? "ind" : "pro", nav: "home" }))
-                    }
-                  >
-                    Switch to {state.type === "pro" ? "Individual" : "Professional Planner"} View
-                  </button>
-                  <button
-                    type="button"
-                    className="pf-btn pf-btn-danger w-full"
-                    onClick={() => {
-                      localStorage.removeItem(STORAGE_KEY)
-                      setState(initialEmptyState)
-                    }}
-                  >
-                    <LogOut size={16} /> Sign Out &amp; Reset
-                  </button>
-                </div>
+                  )
+                })()
               ) : null}
             </main>
 

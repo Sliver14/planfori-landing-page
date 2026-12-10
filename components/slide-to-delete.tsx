@@ -29,19 +29,25 @@ export function SlideToDelete({
     baseOffsetRef.current = offsetX
     movedRef.current = false
     setDragging(true)
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {
-      // Ignore capture errors
-    }
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging || startXRef.current === null) return
     const delta = e.clientX - startXRef.current
-    if (Math.abs(delta) > 6) movedRef.current = true
-    const next = Math.max(-150, Math.min(0, baseOffsetRef.current + delta))
-    setOffsetX(next)
+    if (Math.abs(delta) > 8) {
+      if (!movedRef.current) {
+        movedRef.current = true
+        try {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }
+        } catch {
+          // Ignore capture errors
+        }
+      }
+      const next = Math.max(-150, Math.min(0, baseOffsetRef.current + delta))
+      setOffsetX(next)
+    }
   }
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -56,13 +62,18 @@ export function SlideToDelete({
       // Ignore capture release errors
     }
 
-    if (offsetX <= -125) {
-      setOffsetX(0)
-      onRequestDelete()
-    } else if (offsetX <= -48) {
-      setOffsetX(-92)
-    } else {
-      setOffsetX(0)
+    if (movedRef.current) {
+      if (offsetX <= -125) {
+        setOffsetX(0)
+        onRequestDelete()
+      } else if (offsetX <= -48) {
+        setOffsetX(-92)
+      } else {
+        setOffsetX(0)
+      }
+      setTimeout(() => {
+        movedRef.current = false
+      }, 0)
     }
   }
 
