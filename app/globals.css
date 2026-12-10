@@ -437,16 +437,26 @@ textarea {
   z-index: 5;
   display: flex;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: center;
-  width: min(480px, 92%);
+  width: auto;
+  max-width: min(480px, calc(100% - 24px));
   padding: 8px;
   border-radius: 99px;
-  background: rgba(22, 22, 22, 0.72);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid rgba(255, 173, 217, 0.4);
+  background: rgba(22, 22, 22, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(255, 173, 217, 0.42);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
   animation: pf-cta-dock-float 4.2s ease-in-out infinite;
+}
+
+.lp-hero-cta .lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 @keyframes pf-cta-dock-float {
@@ -931,14 +941,14 @@ textarea {
     align-self: flex-end;
   }
   .lp-stage {
-    height: 540px;
+    height: 520px;
   }
   .lp-giant {
     top: 10px;
   }
   .lp-phone {
     width: 230px;
-    bottom: -60px;
+    bottom: -42px;
   }
   .lp-hero .lp-pola {
     width: 104px;
@@ -956,9 +966,25 @@ textarea {
     top: 140px;
   }
   .lp-disco {
-    width: 86px;
+    width: 82px;
     left: 6px;
-    bottom: 95px;
+    bottom: 108px;
+  }
+  .lp-hero-cta {
+    bottom: 18px;
+    width: calc(100% - 24px);
+    max-width: 360px;
+    padding: 6px;
+    gap: 8px;
+    background: rgba(22, 22, 22, 0.88);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6);
+  }
+  .lp-hero-cta .lp-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 12px 14px;
+    font-size: 13px;
+    text-align: center;
   }
   .lp-grid,
   .lp-two,
@@ -968,6 +994,18 @@ textarea {
   .lp-form {
     padding: 22px;
     box-shadow: 7px 7px 0 var(--ink);
+  }
+}
+
+@media (max-width: 360px) {
+  .lp-hero-cta {
+    width: calc(100% - 16px);
+    gap: 6px;
+    padding: 5px;
+  }
+  .lp-hero-cta .lp-btn {
+    padding: 11px 10px;
+    font-size: 12px;
   }
 }
 
