@@ -51,6 +51,7 @@ import {
   X,
 } from "lucide-react"
 import { QrCodeCard } from "./qr-code-card"
+import { SlideToDelete } from "./slide-to-delete"
 import { uploadImageWithR2Fallback } from "@/lib/storage/client-upload"
 
 type AccountType = "ind" | "pro"
@@ -780,6 +781,13 @@ export default function PlanforiWebApp() {
   const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "story" | "gallery" | "sections">("basics")
   const [guestsSubTab, setGuestsSubTab] = useState<"rsvp" | "registry" | "souvenirs">("rsvp")
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop")
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<
+    | null
+    | { kind: "task"; idx: number; label: string }
+    | { kind: "event"; id: number; label: string }
+    | { kind: "budget"; cat: string; label: string }
+  >(null)
   const [newGalleryUrl, setNewGalleryUrl] = useState("")
   const [rsvpTestName, setRsvpTestName] = useState("")
   const [rsvpTestStatus, setRsvpTestStatus] = useState<Rsvp>("Yes")
@@ -1528,44 +1536,53 @@ export default function PlanforiWebApp() {
 
                   {state.events.length > 0 ? (
                     <div>
-                      <h2 className="text-base font-bold text-[#161616] mb-3">Your Events</h2>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <h2 className="text-base font-bold text-[#161616]">Your Events</h2>
+                        <span className="text-[11px] font-semibold text-[#667085]">Slide card left to delete</span>
+                      </div>
                       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {state.events.map((e) => (
-                          <button
+                          <SlideToDelete
                             key={e.id}
-                            type="button"
-                            onClick={() => setState((p) => ({ ...p, cur: e.id, screen: "ws", tab: "overview" }))}
-                            className="pf-card text-left hover:border-[#CBD5E1] hover:-translate-y-0.5 transition cursor-pointer flex flex-col justify-between"
+                            onRequestDelete={() =>
+                              setPendingDelete({ kind: "event", id: e.id, label: e.name })
+                            }
                           >
-                            <div className="flex justify-between items-start gap-3">
-                              <div className="flex items-center gap-3">
-                                <span className="w-10 h-10 rounded-xl bg-[#fdf4e8] border border-[#161616] flex items-center justify-center text-[#e0559f] shrink-0">
-                                  <EventIcon cat={e.cat} size={18} />
-                                </span>
-                                <div>
-                                  <div className="font-bold text-[#161616] text-sm">{e.name}</div>
-                                  <div className="text-xs text-[#475467] mt-0.5">
-                                    {formatDate(e.date)} · {e.loc}
-                                    {e.client ? ` · ${e.client}` : ""}
+                            <button
+                              type="button"
+                              onClick={() => setState((p) => ({ ...p, cur: e.id, screen: "ws", tab: "overview" }))}
+                              className="pf-card w-full text-left hover:border-[#CBD5E1] transition cursor-pointer flex flex-col justify-between"
+                            >
+                              <div className="flex justify-between items-start gap-3">
+                                <div className="flex items-center gap-3">
+                                  <span className="w-10 h-10 rounded-xl bg-[#fdf4e8] border border-[#161616] flex items-center justify-center text-[#e0559f] shrink-0">
+                                    <EventIcon cat={e.cat} size={18} />
+                                  </span>
+                                  <div>
+                                    <div className="font-bold text-[#161616] text-sm">{e.name}</div>
+                                    <div className="text-xs text-[#475467] mt-0.5">
+                                      {formatDate(e.date)} · {e.loc}
+                                      {e.client ? ` · ${e.client}` : ""}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              <span className="pf-chip pf-chip-pink shrink-0">
-                                {daysLeft(e.date) < 0 ? "Done" : `${daysLeft(e.date)}d`}
-                              </span>
-                            </div>
-                            <div className="mt-4">
-                              <div className="pf-bar">
-                                <div className="pf-bar-fill" style={{ width: `${eventPct(e)}%` }} />
-                              </div>
-                              <div className="flex justify-between items-center text-xs text-[#475467] mt-2">
-                                <span className="font-medium tabular-nums">{eventPct(e)}% complete</span>
-                                <span className="text-[#161616] font-semibold inline-flex items-center gap-1">
-                                  Open <ArrowRight size={12} />
+                                <span className="pf-chip pf-chip-pink shrink-0">
+                                  {daysLeft(e.date) < 0 ? "Done" : `${daysLeft(e.date)}d`}
                                 </span>
                               </div>
-                            </div>
-                          </button>
+                              <div className="mt-4">
+                                <div className="pf-bar">
+                                  <div className="pf-bar-fill" style={{ width: `${eventPct(e)}%` }} />
+                                </div>
+                                <div className="flex justify-between items-center text-xs text-[#475467] mt-2">
+                                  <span className="font-medium tabular-nums">{eventPct(e)}% complete</span>
+                                  <span className="text-[#161616] font-semibold inline-flex items-center gap-1">
+                                    Open <ArrowRight size={12} />
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          </SlideToDelete>
                         ))}
                       </div>
                     </div>
@@ -1588,23 +1605,29 @@ export default function PlanforiWebApp() {
                   ) : (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                       {state.events.map((e) => (
-                        <button
+                        <SlideToDelete
                           key={e.id}
-                          type="button"
-                          onClick={() => setState((p) => ({ ...p, cur: e.id, screen: "ws", tab: "overview" }))}
-                          className="pf-card text-left hover:border-[#CBD5E1] transition cursor-pointer"
+                          onRequestDelete={() =>
+                            setPendingDelete({ kind: "event", id: e.id, label: e.name })
+                          }
                         >
-                          <div className="flex justify-between items-center gap-2">
-                            <span className="inline-flex items-center gap-2 font-bold text-[#161616] text-sm">
-                              <EventIcon cat={e.cat} size={16} />
-                              {e.name}
-                            </span>
-                            <span className="pf-chip pf-chip-pink">{eventPct(e)}%</span>
-                          </div>
-                          <div className="text-xs text-[#475467] mt-2 tabular-nums">
-                            {formatDate(e.date)} · {e.loc} · {money(e.budget)}
-                          </div>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => setState((p) => ({ ...p, cur: e.id, screen: "ws", tab: "overview" }))}
+                            className="pf-card w-full text-left hover:border-[#CBD5E1] transition cursor-pointer"
+                          >
+                            <div className="flex justify-between items-center gap-2">
+                              <span className="inline-flex items-center gap-2 font-bold text-[#161616] text-sm">
+                                <EventIcon cat={e.cat} size={16} />
+                                {e.name}
+                              </span>
+                              <span className="pf-chip pf-chip-pink">{eventPct(e)}%</span>
+                            </div>
+                            <div className="text-xs text-[#475467] mt-2 tabular-nums">
+                              {formatDate(e.date)} · {e.loc} · {money(e.budget)}
+                            </div>
+                          </button>
+                        </SlideToDelete>
                       ))}
                     </div>
                   )}
@@ -1983,6 +2006,7 @@ export default function PlanforiWebApp() {
                         <Wand2 size={13} /> Auto Re-suggest
                       </button>
                     </div>
+                    <div className="text-[11px] text-[#667085] mt-2">Slide any budget category left to delete</div>
                   </div>
 
                   {Object.keys(currentEvent.alloc).map((cat) => {
@@ -1993,40 +2017,24 @@ export default function PlanforiWebApp() {
                     const spentAmt = spentForEvent(currentEvent, cat)
                     const over = spentAmt > allocAmt && allocAmt > 0
                     return (
-                      <div key={cat} className="pf-card">
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="font-bold text-[#161616] text-sm inline-flex items-center gap-2">
-                            <span className="pf-icon-badge pf-icon-ink w-7 h-7 rounded-lg">
-                              <CategoryIcon cat={cat} size={14} />
+                      <SlideToDelete
+                        key={cat}
+                        onRequestDelete={() =>
+                          setPendingDelete({ kind: "budget", cat, label: cat })
+                        }
+                      >
+                        <div className="pf-card">
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="font-bold text-[#161616] text-sm inline-flex items-center gap-2">
+                              <span className="pf-icon-badge pf-icon-ink w-7 h-7 rounded-lg">
+                                <CategoryIcon cat={cat} size={14} />
+                              </span>
+                              {cat}
                             </span>
-                            {cat}
-                          </span>
-                          <div className="flex items-center gap-2">
                             <span className="font-extrabold text-[#161616] text-sm tabular-nums">
                               {money(allocAmt)}
                             </span>
-                            <button
-                              type="button"
-                              title={`Delete ${cat}`}
-                              aria-label={`Delete ${cat} budget item`}
-                              onClick={() => {
-                                updateCurrentEvent((e) => {
-                                  const nextAlloc = { ...e.alloc }
-                                  delete nextAlloc[cat]
-                                  return {
-                                    ...e,
-                                    alloc: nextAlloc,
-                                    exp: e.exp.filter((x) => x.cat !== cat),
-                                  }
-                                })
-                                triggerToast(`Removed ${cat} from budget`)
-                              }}
-                              className="p-1.5 rounded-lg text-[#98A2B3] hover:text-[#D92D20] hover:bg-[#FEE4E2] transition cursor-pointer"
-                            >
-                              <Trash2 size={14} />
-                            </button>
                           </div>
-                        </div>
                         <input
                           type="range"
                           className="w-full accent-[#e0559f] my-2"
@@ -2096,6 +2104,7 @@ export default function PlanforiWebApp() {
                           </div>
                         ) : null}
                       </div>
+                      </SlideToDelete>
                     )
                   })}
 
@@ -2128,7 +2137,7 @@ export default function PlanforiWebApp() {
                 <div className="space-y-3 max-w-4xl mx-auto">
                   <div className="pf-card">
                     <div className="flex justify-between text-sm font-bold text-[#161616] mb-2">
-                      <span>Checklist Progress</span>
+                      <span>Checklist Progress <span className="text-[11px] font-medium text-[#667085] ml-1">(Slide task left to delete)</span></span>
                       <span className="tabular-nums">{eventPct(currentEvent)}%</span>
                     </div>
                     <div className="pf-bar">
@@ -2136,32 +2145,38 @@ export default function PlanforiWebApp() {
                     </div>
                   </div>
                   {currentEvent.tasks.map((t, idx) => (
-                    <button
+                    <SlideToDelete
                       key={t.id}
-                      type="button"
-                      onClick={() => toggleTask(idx)}
-                      className={`pf-card w-full flex items-center gap-3 text-left transition cursor-pointer ${
-                        t.done ? "bg-[#fdf4e8] border-[#A6F4C5]" : "hover:border-[#CBD5E1]"
-                      }`}
+                      onRequestDelete={() =>
+                        setPendingDelete({ kind: "task", idx, label: t.t })
+                      }
                     >
-                      <span
-                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-transform ${
-                          t.done
-                            ? "bg-[#e0559f] border-[#e0559f] text-white scale-105"
-                            : "border-[#D0D5DD]"
+                      <button
+                        type="button"
+                        onClick={() => toggleTask(idx)}
+                        className={`pf-card w-full flex items-center gap-3 text-left transition cursor-pointer ${
+                          t.done ? "bg-[#fdf4e8] border-[#A6F4C5]" : "hover:border-[#CBD5E1]"
                         }`}
                       >
-                        {t.done ? <Check size={13} /> : null}
-                      </span>
-                      <span
-                        className={`flex-1 text-sm font-semibold ${
-                          t.done ? "line-through text-[#667085]" : "text-[#161616]"
-                        }`}
-                      >
-                        {t.t}
-                      </span>
-                      <span className="pf-chip pf-chip-ink">{formatDate(t.due)}</span>
-                    </button>
+                        <span
+                          className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-transform ${
+                            t.done
+                              ? "bg-[#e0559f] border-[#e0559f] text-white scale-105"
+                              : "border-[#D0D5DD]"
+                          }`}
+                        >
+                          {t.done ? <Check size={13} /> : null}
+                        </span>
+                        <span
+                          className={`flex-1 text-sm font-semibold ${
+                            t.done ? "line-through text-[#667085]" : "text-[#161616]"
+                          }`}
+                        >
+                          {t.t}
+                        </span>
+                        <span className="pf-chip pf-chip-ink">{formatDate(t.due)}</span>
+                      </button>
+                    </SlideToDelete>
                   ))}
                   <div className="pf-card flex flex-col sm:flex-row gap-2">
                     <input
@@ -3824,31 +3839,126 @@ export default function PlanforiWebApp() {
               ) : null}
             </div>
 
+            {/* Mobile "More" Drawer above Bottom Nav */}
+            {mobileMoreOpen ? (
+              <div
+                className="md:hidden fixed inset-0 z-30 bg-black/40"
+                onClick={() => setMobileMoreOpen(false)}
+              >
+                <div
+                  className="fixed bottom-[74px] left-3 right-3 p-3 rounded-2xl bg-[#161616] border-2 border-[#ffadd9] shadow-[0_16px_38px_rgba(0,0,0,0.45)] grid grid-cols-3 gap-2 pf-fade-in"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {(
+                    [
+                      ["vendors", "Vendors", Compass],
+                      ["bookings", "Bookings", CreditCard],
+                      ["website", "Website", Globe],
+                    ] as const
+                  ).map(([key, label, Icon]) => {
+                    const active = state.tab === key
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setState((p) => ({ ...p, tab: key }))
+                          setMobileMoreOpen(false)
+                        }}
+                        className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
+                          active
+                            ? "bg-[#ffadd9] text-[#161616]"
+                            : "bg-white/10 text-white hover:bg-white/15"
+                        }`}
+                      >
+                        <Icon size={18} />
+                        <span>{label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             <nav className="pf-ws-bottom-nav">
-              {(
-                [
-                  ["overview", "Overview", Layers3],
-                  ["budget", "Budget", Wallet],
-                  ["tasks", "Tasks", CheckCircle2],
-                  ["vendors", "Vendors", Compass],
-                  ["bookings", "Bookings", CreditCard],
-                  ["guests", "Guests", Users],
-                  ["website", "Website", Globe],
-                ] as const
-              ).map(([key, label, Icon]) => {
-                const active = state.tab === key
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setState((p) => ({ ...p, tab: key }))}
-                    className={`pf-ws-nav-btn ${active ? "pf-ws-nav-active" : ""}`}
-                  >
-                    <Icon size={18} />
-                    <span>{label}</span>
-                  </button>
-                )
-              })}
+              {/* Mobile: 5 clean items + More drawer */}
+              <div className="flex md:hidden w-full gap-1">
+                {(
+                  [
+                    ["overview", "Overview", Layers3],
+                    ["budget", "Budget", Wallet],
+                    ["tasks", "Tasks", CheckCircle2],
+                    ["guests", "Guests", Users],
+                  ] as const
+                ).map(([key, label, Icon]) => {
+                  const active = state.tab === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setState((p) => ({ ...p, tab: key }))
+                        setMobileMoreOpen(false)
+                      }}
+                      className={`pf-ws-nav-btn ${active ? "pf-ws-nav-active" : ""}`}
+                    >
+                      <Icon size={18} />
+                      <span>{label}</span>
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  onClick={() => setMobileMoreOpen((v) => !v)}
+                  className={`pf-ws-nav-btn ${
+                    mobileMoreOpen ||
+                    state.tab === "vendors" ||
+                    state.tab === "bookings" ||
+                    state.tab === "website"
+                      ? "pf-ws-nav-active"
+                      : ""
+                  }`}
+                >
+                  <SlidersHorizontal size={18} />
+                  <span>
+                    {state.tab === "vendors"
+                      ? "Vendors"
+                      : state.tab === "bookings"
+                        ? "Bookings"
+                        : state.tab === "website"
+                          ? "Website"
+                          : "More"}
+                  </span>
+                </button>
+              </div>
+
+              {/* Desktop / Tablet: all 7 tabs centered */}
+              <div className="hidden md:flex w-full max-w-4xl mx-auto gap-1">
+                {(
+                  [
+                    ["overview", "Overview", Layers3],
+                    ["budget", "Budget", Wallet],
+                    ["tasks", "Tasks", CheckCircle2],
+                    ["vendors", "Vendors", Compass],
+                    ["bookings", "Bookings", CreditCard],
+                    ["guests", "Guests", Users],
+                    ["website", "Website", Globe],
+                  ] as const
+                ).map(([key, label, Icon]) => {
+                  const active = state.tab === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setState((p) => ({ ...p, tab: key }))}
+                      className={`pf-ws-nav-btn ${active ? "pf-ws-nav-active" : ""}`}
+                    >
+                      <Icon size={18} />
+                      <span>{label}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </nav>
           </div>
         ) : null}
@@ -4010,6 +4120,99 @@ export default function PlanforiWebApp() {
                 </button>
               </>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Confirm Delete Modal (Tasks & Events) */}
+      {pendingDelete ? (
+        <div
+          className="pf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingDelete(null)}
+        >
+          <div className="pf-modal-card space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-10 h-10 rounded-full bg-[#fee4e2] text-[#d92d20] flex items-center justify-center shrink-0">
+                  <Trash2 size={18} />
+                </span>
+                <div>
+                  <h3 className="text-base font-extrabold text-[#161616]">
+                    Delete{" "}
+                    {pendingDelete.kind === "event"
+                      ? "Event"
+                      : pendingDelete.kind === "budget"
+                        ? "Budget Item"
+                        : "Task"}
+                    ?
+                  </h3>
+                  <p className="text-xs text-[#475467]">This action cannot be undone.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="text-[#475467] cursor-pointer"
+                aria-label="Cancel"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-3 rounded-xl bg-white border border-[#161616]/20 text-sm font-bold text-[#161616]">
+              {pendingDelete.label}
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="pf-btn pf-btn-outline"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingDelete.kind === "task") {
+                    updateCurrentEvent((e) => ({
+                      ...e,
+                      tasks: e.tasks.filter((_, i) => i !== pendingDelete.idx),
+                    }))
+                    triggerToast("Task deleted")
+                  } else if (pendingDelete.kind === "budget") {
+                    const targetCat = pendingDelete.cat
+                    updateCurrentEvent((e) => {
+                      const nextAlloc = { ...e.alloc }
+                      delete nextAlloc[targetCat]
+                      return {
+                        ...e,
+                        alloc: nextAlloc,
+                        exp: e.exp.filter((x) => x.cat !== targetCat),
+                      }
+                    })
+                    triggerToast(`Removed ${targetCat} from budget`)
+                  } else {
+                    setState((prev) => {
+                      const remaining = prev.events.filter((ev) => ev.id !== pendingDelete.id)
+                      const nextCur =
+                        prev.cur === pendingDelete.id ? (remaining[0]?.id ?? null) : prev.cur
+                      return {
+                        ...prev,
+                        events: remaining,
+                        cur: nextCur,
+                        screen: nextCur === null && prev.screen === "ws" ? "main" : prev.screen,
+                      }
+                    })
+                    triggerToast("Event deleted")
+                  }
+                  setPendingDelete(null)
+                }}
+                className="pf-btn pf-btn-danger"
+              >
+                Confirm Delete
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

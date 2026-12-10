@@ -44,21 +44,27 @@ const BUDGET_SPLITS = {
 type BudgetType = keyof typeof BUDGET_SPLITS
 
 const FAQS = [
-  ["Is Planfori available now?", "Not yet. We are validating the idea and collecting early-access sign-ups."],
-  ["Where will I get the app?", "It is planned for Android on Google Play and for iPhone on the Apple App Store."],
   [
-    "Can I manage more than one event?",
-    "Yes, that is part of the plan. Each event has its own budget, tasks, vendors and guests.",
+    "Can I use Planfori right now?",
+    "Yes—try the live web app now. Mobile apps for Google Play and the Apple App Store are in early access.",
+  ],
+  [
+    "Does each event get its own website?",
+    "Yes. Customize your story, colors, photos, and schedule on a shareable name.planfori.com link.",
+  ],
+  [
+    "How do Gift Registry and Souvenirs work?",
+    "Guests use your Gift Registry to send cash or wishlist gifts to your account. Souvenirs track favors you give out.",
+  ],
+  [
+    "What is the QR Digital Gallery?",
+    "Print your event's QR card for tables so guests scan and upload photos live during the occasion.",
   ],
   [
     "Do I have to use the automatic budget?",
-    "No. You will be able to allocate funds yourself, or edit the suggested split at any time.",
+    "No. Budgets adapt by event type, and you can edit every category or build your own split anytime.",
   ],
-  [
-    "Will Planfori process payments to vendors?",
-    "The first release is planned to record and track payments, not to move money.",
-  ],
-  ["Which countries come first?", "Nigeria and Ghana, with wider expansion as a long-term goal."],
+  ["Which countries come first?", "Nigeria and Ghana, with wider expansion planned next."],
 ]
 
 function PolaroidCheers({ caption, className = "" }: { caption: string; className?: string }) {
@@ -417,8 +423,8 @@ export default function LandingPage() {
               </h2>
               <p className="lp-sub">One home for everything that usually lives in chats, notebooks and spreadsheets</p>
               <p>
-                Planfori gives every event its own workspace: budget, tasks, vendors, bookings, payments, guests and
-                timeline. Run several events from one account without mixing them up. It is being built first for{" "}
+                Planfori gives every event its own workspace: tailored budget, tasks, vendors, bookings, guest RSVPs,
+                souvenirs, gift registry, and a custom event website with a printable QR gallery. Built first for{" "}
                 <b>Nigeria</b> and <b>Ghana</b>.
               </p>
               <ul className="lp-checks">
@@ -448,33 +454,32 @@ export default function LandingPage() {
               <article className="lp-feat">
                 <h3>Smart budgets</h3>
                 <p>
-                  Start with a suggested split or build your own. Edit any category and track estimated against actual
-                  spend.
+                  Tailored splits for weddings, birthdays, or memorials. Edit any category and track real spend.
                 </p>
               </article>
               <article className="lp-feat">
-                <h3>Checklists &amp; tasks</h3>
-                <p>Get a checklist suited to your event type. Add deadlines, assign people and receive reminders.</p>
-              </article>
-              <article className="lp-feat">
-                <h3>Vendors</h3>
+                <h3>Custom event website</h3>
                 <p>
-                  Keep caterers, decorators, photographers and more in one place, with quotes and contacts to compare.
+                  Launch a personalized <b>name.planfori.com</b> page with your story, colors, schedule, and photos.
                 </p>
               </article>
               <article className="lp-feat">
-                <h3>Bookings &amp; payments</h3>
+                <h3>RSVP &amp; souvenirs</h3>
+                <p>Send digital invites, track attendance, and plan takeaway favors for your guests.</p>
+              </article>
+              <article className="lp-feat">
+                <h3>Gift registry</h3>
                 <p>
-                  Record deposits, outstanding balances and due dates, so a payment deadline doesn&apos;t catch you out.
+                  Add wishlist items with photos and your payout details so guests can gift or contribute directly.
                 </p>
               </article>
               <article className="lp-feat">
-                <h3>Guest experience</h3>
-                <p>Organise guest lists and RSVPs, plan souvenirs, set quantities and track deliveries.</p>
+                <h3>QR digital gallery</h3>
+                <p>Print a table QR code so guests scan and upload occasion photos live to one shared album.</p>
               </article>
               <article className="lp-feat">
-                <h3>Timeline &amp; reports</h3>
-                <p>See milestones, deadlines, spending and completion together on one overview.</p>
+                <h3>Vendors &amp; bookings</h3>
+                <p>Compare quotes, log deposits and balances, and stay ahead of every checklist deadline.</p>
               </article>
             </div>
             <div className="lp-strip">
@@ -604,10 +609,10 @@ export default function LandingPage() {
                   <b>Work the checklist</b>Organise tasks, vendors and bookings.
                 </li>
                 <li>
-                  <b>Look after guests</b>Manage the list, RSVPs and souvenirs.
+                  <b>Share your event site</b>Send RSVP invites, open your gift registry, and print your QR gallery.
                 </li>
                 <li>
-                  <b>Track and celebrate</b>Follow payments and progress up to the day.
+                  <b>Track and celebrate</b>Follow payments, souvenirs, and live guest photos up to event day.
                 </li>
               </ol>
             ) : (
@@ -661,11 +666,11 @@ export default function LandingPage() {
                 <h3>Premium</h3>
                 <p>For the full picture</p>
                 <ul>
-                  <li>Advanced budget management</li>
-                  <li>Vendor management</li>
-                  <li>Guest experience</li>
-                  <li>Payment tracking</li>
-                  <li>Event timeline and reports</li>
+                  <li>Smart budget &amp; payment tracking</li>
+                  <li>Vendor &amp; booking management</li>
+                  <li>Custom event website &amp; RSVPs</li>
+                  <li>Gift registry &amp; souvenirs</li>
+                  <li>Printable QR digital gallery</li>
                 </ul>
                 <a className="lp-btn" href="#join" onClick={() => selectPackage("Premium")}>
                   I&apos;m interested
