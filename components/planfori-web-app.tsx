@@ -2035,21 +2035,56 @@ export default function PlanforiWebApp() {
                               {money(allocAmt)}
                             </span>
                           </div>
-                        <input
-                          type="range"
-                          className="w-full accent-[#e0559f] my-2"
-                          min={0}
-                          max={Math.max(10000, Math.round(currentEvent.budget * 0.7))}
-                          step={Math.max(1000, Math.round(currentEvent.budget / 200))}
-                          value={allocAmt}
-                          onChange={(ev) => {
-                            const val = Number(ev.target.value)
-                            updateCurrentEvent((e) => ({
-                              ...e,
-                              alloc: { ...e.alloc, [cat]: val },
-                            }))
-                          }}
-                        />
+                        <div className="flex items-center gap-2 my-2.5">
+                          <button
+                            type="button"
+                            aria-label={`Reduce ${cat} budget`}
+                            onClick={() => {
+                              const delta = state.country === "GH" ? 100 : 10000
+                              updateCurrentEvent((e) => ({
+                                ...e,
+                                alloc: { ...e.alloc, [cat]: Math.max(0, (e.alloc[cat] ?? 0) - delta) },
+                              }))
+                            }}
+                            className="w-10 h-10 rounded-xl border border-[#161616] bg-[#fdf4e8] font-extrabold text-base text-[#161616] hover:bg-[#ffadd9] transition cursor-pointer shrink-0"
+                          >
+                            −
+                          </button>
+                          <div className="flex-1 flex items-center rounded-xl border-[1.5px] border-[#cbd2df] bg-white overflow-hidden focus-within:border-[#161616] focus-within:shadow-[0_0_0_3.5px_rgba(255,173,217,0.55)]">
+                            <span className="px-3 py-2 bg-[#fdf4e8] border-r border-[#cbd2df] text-xs font-extrabold text-[#475467] shrink-0">
+                              {currencySymbol}
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              aria-label={`${cat} budget amount`}
+                              className="w-full px-3 py-2 text-sm font-bold text-[#161616] bg-transparent outline-none tabular-nums"
+                              value={allocAmt || ""}
+                              placeholder="0"
+                              onChange={(ev) => {
+                                const val = Math.max(0, Number(ev.target.value) || 0)
+                                updateCurrentEvent((e) => ({
+                                  ...e,
+                                  alloc: { ...e.alloc, [cat]: val },
+                                }))
+                              }}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Increase ${cat} budget`}
+                            onClick={() => {
+                              const delta = state.country === "GH" ? 100 : 10000
+                              updateCurrentEvent((e) => ({
+                                ...e,
+                                alloc: { ...e.alloc, [cat]: (e.alloc[cat] ?? 0) + delta },
+                              }))
+                            }}
+                            className="w-10 h-10 rounded-xl border border-[#161616] bg-[#fdf4e8] font-extrabold text-base text-[#161616] hover:bg-[#ffadd9] transition cursor-pointer shrink-0"
+                          >
+                            +
+                          </button>
+                        </div>
                         <div className="pf-bar">
                           <div
                             className={`pf-bar-fill ${over ? "bg-[#D92D20]" : ""}`}
