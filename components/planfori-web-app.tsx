@@ -1,7 +1,6 @@
 "use client"
 
 import React, { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,10 +17,13 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  Copy,
   CreditCard,
   Crown,
+  ExternalLink,
   Flower2,
   Gift,
+  Globe,
   GraduationCap,
   Heart,
   Home,
@@ -31,11 +33,14 @@ import {
   Mic,
   Music,
   Plus,
+  QrCode,
   Receipt,
   RotateCcw,
   Search,
+  Send,
   Shirt,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Trash2,
   User,
@@ -45,14 +50,72 @@ import {
   Wand2,
   X,
 } from "lucide-react"
+import { QrCodeCard } from "./qr-code-card"
+import { uploadImageWithR2Fallback } from "@/lib/storage/client-upload"
 
 type AccountType = "ind" | "pro"
 type CountryCode = "NG" | "GH"
 type Screen = "welcome" | "signup" | "type" | "country" | "main" | "wiz" | "ws"
 type MainNav = "home" | "clients" | "events" | "vendors" | "alerts" | "me"
-type WsTab = "overview" | "budget" | "tasks" | "vendors" | "bookings" | "guests"
+type WsTab = "overview" | "budget" | "tasks" | "vendors" | "bookings" | "guests" | "website"
 type Rsvp = "Pending" | "Yes" | "No"
 type SouvenirState = "Idea" | "Ordered" | "Delivered"
+
+interface RegistryItem {
+  id: string
+  name: string
+  price: number
+  note: string
+  imageUrl?: string
+}
+
+interface GiftAccountDetails {
+  bankName: string
+  accountNumber: string
+  accountName: string
+  paymentNote?: string
+}
+
+interface GiftContribution {
+  id: string
+  itemId?: string
+  itemName: string
+  giverName: string
+  amount: number
+  message?: string
+  method: string
+  date: string
+}
+
+interface GalleryPhoto {
+  id: string
+  url: string
+  uploadedBy: string
+  caption?: string
+  date: string
+}
+
+interface EventWebsiteConfig {
+  subdomain: string
+  coupleNames: string
+  headline: string
+  welcomeMessage: string
+  dressCode: string
+  venueAddress: string
+  heroImageUrl: string
+  storyTitle: string
+  storyText: string
+  storyImageUrl: string
+  galleryUrls: string[]
+  primaryColor: string
+  accentColor: string
+  surfaceColor: string
+  schedule: [string, string][]
+  showStory: boolean
+  showGallery: boolean
+  showRsvp: boolean
+  showRegistry: boolean
+}
 
 interface TaskItem {
   id: string
@@ -80,6 +143,8 @@ interface GuestItem {
   n: string
   g: string
   r: Rsvp
+  email?: string
+  invited?: boolean
 }
 
 interface ExpenseItem {
@@ -104,6 +169,11 @@ interface EventData {
   vend: EventVendor[]
   gl: GuestItem[]
   souv: { unit: number; state: SouvenirState }
+  registry: RegistryItem[]
+  giftAccount?: GiftAccountDetails
+  giftContributions?: GiftContribution[]
+  galleryPhotos?: GalleryPhoto[]
+  website: EventWebsiteConfig
   tasks: TaskItem[]
 }
 
@@ -126,31 +196,44 @@ interface AppState {
   nextId: number
 }
 
-const STORAGE_KEY = "planfori-web-app-v2"
-
-const CATEGORIES = [
-  "Venue",
-  "Catering",
-  "Decoration",
-  "Photo & Video",
-  "Attire",
-  "Entertainment",
-  "Transport",
-  "Souvenirs",
-  "Misc",
-] as const
+const STORAGE_KEY = "planfori-web-app-v3"
 
 type LucideIconComponent = React.ComponentType<{ size?: number; className?: string }>
 
 const CAT_ICONS: Record<string, LucideIconComponent> = {
   Venue: Building2,
+  "Venue & Canopy Rentals": Building2,
+  "Venue / Dinner": Building2,
   Catering: Utensils,
+  "Catering & Drinks": Utensils,
+  "Brunch & Treats": Utensils,
+  "Catering & Cake": Utensils,
+  "Catering & Refreshments": Utensils,
   Decoration: Flower2,
+  "Decoration & Stage": Flower2,
+  "Decoration & Balloons": Flower2,
+  "Decoration & Backdrop": Flower2,
   "Photo & Video": Camera,
   Attire: Shirt,
+  "Aso-Ebi & Traditional Attire": Shirt,
+  "Family Attire": Shirt,
+  "Graduation Outfit & Gown": Shirt,
   Entertainment: Music,
+  "DJ & Entertainment": Music,
+  "MC & Cultural Troupe": Mic,
+  "Games & Host": Mic,
+  "Music, Band & MC": Music,
   Transport: Car,
+  "Transport & Logistics": Car,
+  Accommodation: Building2,
+  Invitations: Mail,
+  "Programmes & Printing": Mail,
+  "Birthday Cake": Cake,
+  "Bride Price / Family Gifts": Gift,
   Souvenirs: Gift,
+  "Party Favors & Souvenirs": Gift,
+  "Souvenirs & Tributes": Gift,
+  "Souvenirs & Invites": Gift,
   Misc: Receipt,
 }
 
@@ -163,13 +246,169 @@ const EVENT_ICONS: Record<string, LucideIconComponent> = {
   Graduation: GraduationCap,
 }
 
-const RULES: Record<string, number[]> = {
-  Wedding: [22, 28, 12, 8, 10, 6, 4, 4, 6],
-  "Traditional Wedding": [20, 30, 10, 8, 15, 6, 4, 3, 4],
-  Birthday: [25, 30, 10, 8, 5, 12, 3, 4, 3],
-  "Baby Shower": [22, 28, 15, 8, 5, 8, 3, 8, 3],
-  Burial: [20, 35, 8, 6, 12, 3, 10, 2, 4],
-  Graduation: [20, 30, 8, 12, 8, 10, 4, 5, 3],
+const EVENT_BUDGET_TEMPLATES: Record<string, { name: string; pct: number }[]> = {
+  Wedding: [
+    { name: "Venue", pct: 18 },
+    { name: "Catering", pct: 28 },
+    { name: "Decoration", pct: 12 },
+    { name: "Photo & Video", pct: 9 },
+    { name: "Attire", pct: 10 },
+    { name: "Entertainment", pct: 7 },
+    { name: "Transport", pct: 4 },
+    { name: "Accommodation", pct: 3 },
+    { name: "Invitations", pct: 2 },
+    { name: "Souvenirs", pct: 4 },
+    { name: "Misc", pct: 3 },
+  ],
+  "Traditional Wedding": [
+    { name: "Venue", pct: 16 },
+    { name: "Catering & Drinks", pct: 30 },
+    { name: "Aso-Ebi & Traditional Attire", pct: 16 },
+    { name: "Decoration & Stage", pct: 10 },
+    { name: "MC & Cultural Troupe", pct: 8 },
+    { name: "Photo & Video", pct: 8 },
+    { name: "Bride Price / Family Gifts", pct: 5 },
+    { name: "Souvenirs", pct: 4 },
+    { name: "Misc", pct: 3 },
+  ],
+  Birthday: [
+    { name: "Venue", pct: 20 },
+    { name: "Catering & Drinks", pct: 32 },
+    { name: "Birthday Cake", pct: 10 },
+    { name: "Decoration & Balloons", pct: 12 },
+    { name: "DJ & Entertainment", pct: 12 },
+    { name: "Photo & Video", pct: 8 },
+    { name: "Souvenirs", pct: 3 },
+    { name: "Misc", pct: 3 },
+  ],
+  "Baby Shower": [
+    { name: "Venue", pct: 18 },
+    { name: "Brunch & Treats", pct: 30 },
+    { name: "Decoration & Backdrop", pct: 18 },
+    { name: "Games & Host", pct: 8 },
+    { name: "Photo & Video", pct: 10 },
+    { name: "Party Favors & Souvenirs", pct: 10 },
+    { name: "Misc", pct: 6 },
+  ],
+  Burial: [
+    { name: "Venue & Canopy Rentals", pct: 18 },
+    { name: "Catering & Refreshments", pct: 34 },
+    { name: "Programmes & Printing", pct: 8 },
+    { name: "Family Attire", pct: 8 },
+    { name: "Music, Band & MC", pct: 8 },
+    { name: "Transport & Logistics", pct: 10 },
+    { name: "Accommodation", pct: 8 },
+    { name: "Souvenirs & Tributes", pct: 3 },
+    { name: "Misc", pct: 3 },
+  ],
+  Graduation: [
+    { name: "Venue / Dinner", pct: 22 },
+    { name: "Catering & Cake", pct: 32 },
+    { name: "Graduation Outfit & Gown", pct: 12 },
+    { name: "Photo & Video", pct: 14 },
+    { name: "Entertainment", pct: 10 },
+    { name: "Souvenirs & Invites", pct: 6 },
+    { name: "Misc", pct: 4 },
+  ],
+}
+
+const EVENT_WEBSITE_THEMES: Record<
+  string,
+  {
+    bg: string
+    accent: string
+    text: string
+    badge: string
+    defaultHeadline: string
+    defaultMessage: string
+    defaultDressCode: string
+    schedule: [string, string][]
+  }
+> = {
+  Wedding: {
+    bg: "#161616",
+    accent: "#ffadd9",
+    text: "#ffffff",
+    badge: "Wedding Celebration",
+    defaultHeadline: "Join Us as We Say I Do",
+    defaultMessage: "We are thrilled to celebrate our special day with our closest family and friends.",
+    defaultDressCode: "Formal / Traditional Glam",
+    schedule: [
+      ["11:00 AM", "Ceremony & Vows"],
+      ["2:00 PM", "Reception & Dinner"],
+      ["6:00 PM", "After-Party & Toast"],
+    ],
+  },
+  "Traditional Wedding": {
+    bg: "#3b152a",
+    accent: "#e9c27b",
+    text: "#ffffff",
+    badge: "Traditional Engagement",
+    defaultHeadline: "A Celebration of Love & Heritage",
+    defaultMessage: "Two families become one. Come dressed in your finest Aso-Ebi and celebrate with us.",
+    defaultDressCode: "Aso-Ebi / Cultural Attire",
+    schedule: [
+      ["12:00 PM", "Traditional Rites & Introduction"],
+      ["3:00 PM", "Banquet & Cultural Dance"],
+      ["6:30 PM", "Evening Celebration"],
+    ],
+  },
+  Birthday: {
+    bg: "#161616",
+    accent: "#ff9600",
+    text: "#ffffff",
+    badge: "Milestone Celebration",
+    defaultHeadline: "Come Toast to Another Year",
+    defaultMessage: "Good music, great food, and unforgettable memories—your presence is the best gift.",
+    defaultDressCode: "Cocktail Chic",
+    schedule: [
+      ["6:00 PM", "Red Carpet & Cocktails"],
+      ["7:30 PM", "Dinner & Cake Cutting"],
+      ["9:00 PM", "Music & Dancing"],
+    ],
+  },
+  "Baby Shower": {
+    bg: "#1f4d46",
+    accent: "#a5ed6e",
+    text: "#ffffff",
+    badge: "Baby Shower",
+    defaultHeadline: "Welcoming Our Little Miracle",
+    defaultMessage: "Join us for an afternoon of games, laughter, brunch, and blessings for our baby on the way.",
+    defaultDressCode: "Pastel & White",
+    schedule: [
+      ["1:00 PM", "Welcome & Brunch"],
+      ["2:30 PM", "Baby Shower Games"],
+      ["4:00 PM", "Gift Opening & Cake"],
+    ],
+  },
+  Burial: {
+    bg: "#1e293b",
+    accent: "#fdf4e8",
+    text: "#ffffff",
+    badge: "Celebration of Life",
+    defaultHeadline: "Celebrating a Life Well Lived",
+    defaultMessage: "Thank you for standing with our family as we honor and remember a cherished legacy.",
+    defaultDressCode: "White & Gold / Traditional",
+    schedule: [
+      ["10:00 AM", "Memorial Service"],
+      ["12:30 PM", "Interment"],
+      ["2:00 PM", "Reception & Tributes"],
+    ],
+  },
+  Graduation: {
+    bg: "#17243A",
+    accent: "#36A875",
+    text: "#ffffff",
+    badge: "Graduation Celebration",
+    defaultHeadline: "Honoring Hard Work & New Beginnings",
+    defaultMessage: "Join us to celebrate this academic milestone and toast to the exciting chapter ahead.",
+    defaultDressCode: "Smart Festive",
+    schedule: [
+      ["10:00 AM", "Convocation Ceremony"],
+      ["2:00 PM", "Family Portraits"],
+      ["5:00 PM", "Celebration Dinner"],
+    ],
+  },
 }
 
 const TASK_TEMPLATES: Record<string, [string, number][]> = {
@@ -269,9 +508,9 @@ function buildEvent(
   }
 ): EventData {
   const alloc: Record<string, number> = {}
-  const splits = RULES[input.cat] ?? RULES.Wedding
-  CATEGORIES.forEach((k, i) => {
-    alloc[k] = input.mode === "auto" ? Math.round((input.budget * splits[i]) / 100) : 0
+  const splits = EVENT_BUDGET_TEMPLATES[input.cat] ?? EVENT_BUDGET_TEMPLATES.Wedding
+  splits.forEach((item) => {
+    alloc[item.name] = input.mode === "auto" ? Math.round((input.budget * item.pct) / 100) : 0
   })
   const templates = TASK_TEMPLATES[input.cat] ?? TASK_TEMPLATES.Wedding
   const base = new Date(`${input.date}T00:00:00`)
@@ -281,6 +520,12 @@ function buildEvent(
     due: isoDate(addDays(base, -offset)),
     done: false,
   }))
+  const theme = EVENT_WEBSITE_THEMES[input.cat] ?? EVENT_WEBSITE_THEMES.Wedding
+  const slug =
+    input.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || `event-${id}`
   return {
     id,
     name: input.name,
@@ -296,6 +541,37 @@ function buildEvent(
     vend: [],
     gl: [],
     souv: { unit: 0, state: "Idea" },
+    registry: [],
+    giftAccount: {
+      bankName: "",
+      accountNumber: "",
+      accountName: "",
+      paymentNote: "Include your name in the transfer narration",
+    },
+    giftContributions: [],
+    galleryPhotos: [],
+    website: {
+      subdomain: slug,
+      coupleNames: input.name,
+      headline: theme.defaultHeadline,
+      welcomeMessage: theme.defaultMessage,
+      dressCode: theme.defaultDressCode,
+      venueAddress: input.loc,
+      heroImageUrl: "/celebration-editorial.png",
+      storyTitle: input.cat === "Wedding" || input.cat === "Traditional Wedding" ? "Our Love Story" : "Our Story",
+      storyText:
+        "From our very first conversation to this unforgettable milestone, we cannot wait to celebrate surrounded by the people we love most.",
+      storyImageUrl: "/partyhub-matching.png",
+      galleryUrls: ["/celebration-editorial.png", "/partyhub-discovery.png", "/partyhub-profile.png"],
+      primaryColor: theme.bg,
+      accentColor: theme.accent,
+      surfaceColor: "#fdf4e8",
+      schedule: theme.schedule,
+      showStory: true,
+      showGallery: true,
+      showRsvp: true,
+      showRegistry: true,
+    },
     tasks,
   }
 }
@@ -311,6 +587,8 @@ function buildDemoState(): AppState {
     mode: "auto",
     client: null,
   })
+  demoEvt.website.subdomain = "tola-and-femi"
+  demoEvt.website.coupleNames = "Tola & Femi"
   demoEvt.tasks[0].done = true
   demoEvt.tasks[1].done = true
   demoEvt.vend.push({
@@ -322,11 +600,78 @@ function buildDemoState(): AppState {
     pay: [{ amt: 750000, note: "50% Deposit", date: isoDate(new Date()) }],
   })
   demoEvt.gl = [
-    { n: "Ada Okafor", g: "Family", r: "Yes" },
-    { n: "Chuka Eze", g: "Friends", r: "Pending" },
-    { n: "Mr. Bello", g: "VIP", r: "Yes" },
+    { n: "Ada Okafor", g: "Family", r: "Yes", email: "ada@example.com", invited: true },
+    { n: "Chuka Eze", g: "Friends", r: "Pending", email: "chuka@example.com", invited: true },
+    { n: "Mr. Bello", g: "VIP", r: "Yes", email: "bello@example.com", invited: false },
   ]
   demoEvt.souv = { unit: 1200, state: "Ordered" }
+  demoEvt.registry = [
+    {
+      id: "reg_1",
+      name: "Breville Espresso Machine",
+      price: 450000,
+      note: "Kitchen",
+      imageUrl: "/partyhub-discovery.png",
+    },
+    {
+      id: "reg_2",
+      name: "Honeymoon Flight Fund",
+      price: 800000,
+      note: "Cash Gift",
+      imageUrl: "/celebration-editorial.png",
+    },
+    {
+      id: "reg_3",
+      name: "12-Piece Dinnerware Set",
+      price: 185000,
+      note: "Dining",
+      imageUrl: "/partyhub-profile.png",
+    },
+  ]
+  demoEvt.giftAccount = {
+    bankName: "GTBank",
+    accountNumber: "0123456789",
+    accountName: "Tola & Femi Wedding Fund",
+    paymentNote: "Include your full name in transfer narration",
+  }
+  demoEvt.giftContributions = [
+    {
+      id: "gift_1",
+      itemId: "reg_1",
+      itemName: "Breville Espresso Machine",
+      giverName: "Ada Okafor",
+      amount: 450000,
+      message: "Wishing you endless happy mornings together!",
+      method: "Bank Transfer",
+      date: isoDate(new Date()),
+    },
+    {
+      id: "gift_2",
+      itemId: "reg_2",
+      itemName: "Honeymoon Flight Fund",
+      giverName: "Chuka Eze",
+      amount: 150000,
+      message: "Have an amazing honeymoon!",
+      method: "Bank Transfer",
+      date: isoDate(new Date()),
+    },
+  ]
+  demoEvt.galleryPhotos = [
+    {
+      id: "gal_1",
+      url: "/celebration-editorial.png",
+      uploadedBy: "Tola & Femi",
+      caption: "Pre-wedding shoot highlight",
+      date: isoDate(new Date()),
+    },
+    {
+      id: "gal_2",
+      url: "/partyhub-discovery.png",
+      uploadedBy: "Ada Okafor",
+      caption: "Counting down to the big day!",
+      date: isoDate(new Date()),
+    },
+  ]
 
   return {
     screen: "main",
@@ -421,7 +766,23 @@ export default function PlanforiWebApp() {
   const [customTask, setCustomTask] = useState("")
   const [customTaskDue, setCustomTaskDue] = useState(isoDate(addDays(new Date(), 14)))
   const [guestName, setGuestName] = useState("")
+  const [guestEmail, setGuestEmail] = useState("")
   const [guestGroup, setGuestGroup] = useState("Family")
+  const [regName, setRegName] = useState("")
+  const [regPrice, setRegPrice] = useState("")
+  const [regNote, setRegNote] = useState("")
+  const [regImage, setRegImage] = useState("")
+  const [hostGiftGiver, setHostGiftGiver] = useState("")
+  const [hostGiftItemId, setHostGiftItemId] = useState("custom")
+  const [hostGiftAmount, setHostGiftAmount] = useState("")
+  const [hostGiftMethod, setHostGiftMethod] = useState("Bank Transfer")
+  const [hostGiftMessage, setHostGiftMessage] = useState("")
+  const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "story" | "gallery" | "sections">("basics")
+  const [guestsSubTab, setGuestsSubTab] = useState<"rsvp" | "registry" | "souvenirs">("rsvp")
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop")
+  const [newGalleryUrl, setNewGalleryUrl] = useState("")
+  const [rsvpTestName, setRsvpTestName] = useState("")
+  const [rsvpTestStatus, setRsvpTestStatus] = useState<Rsvp>("Yes")
   const [vendorSearch, setVendorSearch] = useState("")
   const [vendorFilter, setVendorFilter] = useState("All")
 
@@ -456,9 +817,33 @@ export default function PlanforiWebApp() {
     [state.events, state.cur]
   )
 
+  useEffect(() => {
+    if (!hydrated || !currentEvent) return
+    const timer = setTimeout(() => {
+      fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ownerEmail: state.email || "demo@planfori.com",
+          country: state.country,
+          accountType: state.type || "ind",
+          event: currentEvent,
+        }),
+      }).catch(() => {})
+    }, 900)
+    return () => clearTimeout(timer)
+  }, [hydrated, currentEvent, state.email, state.country, state.type])
+
   const triggerToast = (msg: string) => {
     setToastMsg(msg)
     setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 2400)
+  }
+
+  const readImageFile = (file: File | undefined, onLoaded: (url: string) => void) => {
+    if (!file) return
+    uploadImageWithR2Fallback(file, "events")
+      .then((res) => onLoaded(res.url))
+      .catch(() => {})
   }
 
   const paidForVendor = (v: EventVendor) => v.pay.reduce((sum, p) => sum + p.amt, 0)
@@ -547,7 +932,7 @@ export default function PlanforiWebApp() {
 
   if (!hydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-[#17243A] font-semibold">
+      <div className="min-h-screen flex items-center justify-center bg-[#fdf4e8] text-[#161616] font-semibold">
         Loading Planfori Workspace...
       </div>
     )
@@ -590,7 +975,7 @@ export default function PlanforiWebApp() {
     <div className="pf-shell">
       {toastMsg ? (
         <div className="pf-toast" role="status">
-          <CheckCircle2 size={15} className="text-[#36A875]" />
+          <CheckCircle2 size={15} className="text-[#e0559f]" />
           <span>{toastMsg}</span>
         </div>
       ) : null}
@@ -598,21 +983,12 @@ export default function PlanforiWebApp() {
       <header className="pf-topbar">
         <div className="pf-topbar-inner">
           <div className="flex items-center gap-3">
-            <Link href="/" className="pf-back-home">
-              <ArrowLeft size={15} />
-              <span className="hidden sm:inline">Landing Page</span>
-            </Link>
-            <div className="flex items-center gap-2 font-extrabold text-[#17243A] text-lg tracking-tight">
-              <span className="w-7 h-7 rounded-lg bg-[#17243A] inline-flex items-center justify-center gap-0.5">
-                <span className="w-0.5 h-2.5 bg-[#F28C45] rounded-full" />
-                <span className="w-0.5 h-4 bg-white rounded-full" />
-                <span className="w-0.5 h-3 bg-[#F28C45] rounded-full" />
-              </span>
-              Planfori
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#F2F4F7] text-[#475467]">
-                Workspace
-              </span>
-            </div>
+            <span className="lp-logo" style={{ fontSize: 22 }}>
+              PLAN<b>FORI</b>
+            </span>
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-[#ffadd9]">
+              Workspace
+            </span>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -620,7 +996,7 @@ export default function PlanforiWebApp() {
             state.screen !== "signup" &&
             state.screen !== "type" &&
             state.screen !== "country" ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E4E7EC] text-[#475467] text-xs font-semibold">
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#fdf4e8] text-xs font-semibold">
                 {state.country === "GH" ? "Ghana · GHS" : "Nigeria · NGN"}
               </span>
             ) : null}
@@ -630,7 +1006,7 @@ export default function PlanforiWebApp() {
                 setState(buildDemoState())
                 triggerToast("Demo workspace loaded")
               }}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#E4E7EC] bg-white text-[#17243A] hover:bg-[#F8FAFC] transition cursor-pointer inline-flex items-center gap-1.5"
+              className="text-xs font-bold px-3.5 py-1.5 rounded-full border border-white/25 bg-transparent text-white hover:border-[#ffadd9] hover:text-[#ffadd9] transition cursor-pointer inline-flex items-center gap-1.5"
             >
               <RotateCcw size={13} />
               <span className="hidden sm:inline">Load Demo</span>
@@ -642,11 +1018,11 @@ export default function PlanforiWebApp() {
       <div className="pf-stage">
         {state.screen === "welcome" ? (
           <div className="pf-center-card pf-fade-in">
-            <div className="w-12 h-12 rounded-2xl bg-[#17243A] text-white inline-flex items-center justify-center mx-auto mb-5">
-              <Calendar size={24} className="text-[#F28C45]" />
+            <div className="w-12 h-12 rounded-2xl bg-[#161616] text-[#ffadd9] inline-flex items-center justify-center mx-auto mb-5">
+              <Calendar size={24} />
             </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-[#17243A] tracking-tight">
-              Every Event. <span className="text-[#F28C45]">Planned for You.</span>
+            <h1 className="pf-disp-title text-4xl sm:text-5xl text-[#161616]">
+              Every Event. <span className="pf-script-accent lowercase text-5xl" style={{ color: "#e0559f", fontStyle: "normal" }}>Planned for You</span>
             </h1>
             <p className="text-[#475467] text-sm sm:text-base max-w-md mx-auto mt-3 leading-relaxed">
               Organize event budgets, checklists, vendors, payments, and guest experiences in one structured
@@ -656,7 +1032,7 @@ export default function PlanforiWebApp() {
               {(["Wedding", "Birthday", "Traditional Wedding", "Graduation"] as const).map((cat) => (
                 <span
                   key={cat}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-[#E4E7EC] text-xs font-semibold text-[#475467]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fdf4e8] border border-[#E4E7EC] text-xs font-semibold text-[#475467]"
                 >
                   <EventIcon cat={cat} size={13} />
                   {cat}
@@ -666,7 +1042,7 @@ export default function PlanforiWebApp() {
             <div className="flex flex-col sm:flex-row gap-3 w-full max-w-md mx-auto">
               <button
                 type="button"
-                className="pf-btn pf-btn-primary flex-1"
+                className="pf-btn pf-btn-primary pf-cta-float flex-1"
                 onClick={() => setState((p) => ({ ...p, screen: "signup" }))}
               >
                 Get Started <ArrowRight size={16} />
@@ -690,11 +1066,11 @@ export default function PlanforiWebApp() {
             <button
               type="button"
               onClick={() => setState((p) => ({ ...p, screen: "welcome" }))}
-              className="text-xs font-semibold text-[#475467] hover:text-[#17243A] mb-5 inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-5 inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft size={14} /> Back
             </button>
-            <h2 className="text-2xl font-extrabold text-[#17243A] mb-1">Create your account</h2>
+            <h2 className="text-2xl font-extrabold text-[#161616] mb-1">Create your account</h2>
             <p className="text-xs text-[#475467] mb-5">Start planning your personal or client events.</p>
             <label className="pf-label">Email Address</label>
             <input
@@ -739,11 +1115,11 @@ export default function PlanforiWebApp() {
             <button
               type="button"
               onClick={() => setState((p) => ({ ...p, screen: "signup" }))}
-              className="text-xs font-semibold text-[#475467] hover:text-[#17243A] mb-5 inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-5 inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft size={14} /> Back
             </button>
-            <h2 className="text-2xl font-extrabold text-[#17243A] mb-1">How will you use Planfori?</h2>
+            <h2 className="text-2xl font-extrabold text-[#161616] mb-1">How will you use Planfori?</h2>
             <p className="text-xs text-[#475467] mb-5">Choose the workspace tailored to your workflow.</p>
             <div className="grid sm:grid-cols-2 gap-3 mb-5">
               {(
@@ -758,10 +1134,10 @@ export default function PlanforiWebApp() {
                   onClick={() => setState((p) => ({ ...p, type: key }))}
                   className={`pf-select-card text-left ${state.type === key ? "pf-selected" : ""}`}
                 >
-                  <span className="pf-icon-badge pf-icon-orange mb-3">
+                  <span className="pf-icon-badge pf-icon-pink mb-3">
                     <Icon size={18} />
                   </span>
-                  <strong className="text-[#17243A] text-sm block">{title}</strong>
+                  <strong className="text-[#161616] text-sm block">{title}</strong>
                   <span className="text-xs text-[#475467] mt-1 block leading-relaxed">{desc}</span>
                 </button>
               ))}
@@ -782,11 +1158,11 @@ export default function PlanforiWebApp() {
             <button
               type="button"
               onClick={() => setState((p) => ({ ...p, screen: "type" }))}
-              className="text-xs font-semibold text-[#475467] hover:text-[#17243A] mb-5 inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-5 inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft size={14} /> Back
             </button>
-            <h2 className="text-2xl font-extrabold text-[#17243A] mb-1">Where are you planning?</h2>
+            <h2 className="text-2xl font-extrabold text-[#161616] mb-1">Where are you planning?</h2>
             <p className="text-xs text-[#475467] mb-5">Sets your default currency and local vendor directory.</p>
             <div className="grid sm:grid-cols-2 gap-3 mb-5">
               {(
@@ -802,7 +1178,7 @@ export default function PlanforiWebApp() {
                   className={`pf-select-card text-left ${state.country === code ? "pf-selected" : ""}`}
                 >
                   <CountryBadge code={code} />
-                  <strong className="text-[#17243A] text-base mt-3 block">{name}</strong>
+                  <strong className="text-[#161616] text-base mt-3 block">{name}</strong>
                   <span className="text-xs text-[#475467] mt-1 block">{cur}</span>
                 </button>
               ))}
@@ -836,7 +1212,7 @@ export default function PlanforiWebApp() {
               </button>
               <div className="flex-1 h-2 bg-[#F2F4F7] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#36A875] transition-all duration-300"
+                  className="h-full bg-[#e0559f] transition-all duration-300"
                   style={{ width: `${(state.step + 1) * 33.3}%` }}
                 />
               </div>
@@ -845,7 +1221,7 @@ export default function PlanforiWebApp() {
 
             {state.step === 0 ? (
               <>
-                <h2 className="text-2xl font-extrabold text-[#17243A] mb-4">Select event category</h2>
+                <h2 className="text-2xl font-extrabold text-[#161616] mb-4">Select event category</h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {Object.keys(EVENT_ICONS).map((cat) => (
                     <button
@@ -857,10 +1233,10 @@ export default function PlanforiWebApp() {
                       }}
                       className={`pf-select-card text-left ${wizData.cat === cat ? "pf-selected" : ""}`}
                     >
-                      <span className="pf-icon-badge pf-icon-orange mb-2.5">
+                      <span className="pf-icon-badge pf-icon-pink mb-2.5">
                         <EventIcon cat={cat} size={18} />
                       </span>
-                      <span className="text-sm font-bold text-[#17243A] block">{cat}</span>
+                      <span className="text-sm font-bold text-[#161616] block">{cat}</span>
                     </button>
                   ))}
                 </div>
@@ -869,7 +1245,7 @@ export default function PlanforiWebApp() {
 
             {state.step === 1 ? (
               <>
-                <h2 className="text-2xl font-extrabold text-[#17243A] mb-4">Event details</h2>
+                <h2 className="text-2xl font-extrabold text-[#161616] mb-4">Event details</h2>
                 <label className="pf-label">Event Name</label>
                 <input
                   className="pf-input"
@@ -940,7 +1316,7 @@ export default function PlanforiWebApp() {
 
             {state.step === 2 ? (
               <>
-                <h2 className="text-2xl font-extrabold text-[#17243A] mb-4">Set event budget</h2>
+                <h2 className="text-2xl font-extrabold text-[#161616] mb-4">Set event budget</h2>
                 <label className="pf-label">Total Budget ({currencySymbol})</label>
                 <input
                   className="pf-input"
@@ -961,24 +1337,28 @@ export default function PlanforiWebApp() {
                       onClick={() => setWizData((w) => ({ ...w, mode: m }))}
                       className={`pf-select-card text-left ${wizData.mode === m ? "pf-selected" : ""}`}
                     >
-                      <span className="pf-icon-badge pf-icon-navy mb-2">
+                      <span className="pf-icon-badge pf-icon-ink mb-2">
                         <Icon size={16} />
                       </span>
-                      <strong className="text-sm text-[#17243A] block">{title}</strong>
+                      <strong className="text-sm text-[#161616] block">{title}</strong>
                       <span className="text-[11px] text-[#475467]">{desc}</span>
                     </button>
                   ))}
                 </div>
                 {wizData.mode === "auto" && Number(wizData.budget) > 0 ? (
-                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E4E7EC] mb-4 space-y-2">
-                    <div className="text-xs font-bold text-[#17243A]">Suggested allocation (editable anytime)</div>
-                    {(RULES[wizData.cat] ?? RULES.Wedding).map((p, idx) => (
-                      <div key={CATEGORIES[idx]} className="flex justify-between items-center text-xs text-[#475467]">
+                  <div className="p-3.5 rounded-xl bg-[#fdf4e8] border border-[#E4E7EC] mb-4 space-y-2">
+                    <div className="text-xs font-bold text-[#161616]">
+                      Suggested {wizData.cat} allocation (editable anytime)
+                    </div>
+                    {(EVENT_BUDGET_TEMPLATES[wizData.cat] ?? EVENT_BUDGET_TEMPLATES.Wedding).map((item) => (
+                      <div key={item.name} className="flex justify-between items-center text-xs text-[#475467]">
                         <span className="inline-flex items-center gap-2">
-                          <CategoryIcon cat={CATEGORIES[idx]} size={13} />
-                          {CATEGORIES[idx]}
+                          <CategoryIcon cat={item.name} size={13} />
+                          {item.name} ({item.pct}%)
                         </span>
-                        <b className="text-[#17243A] tabular-nums">{money((Number(wizData.budget) * p) / 100)}</b>
+                        <b className="text-[#161616] tabular-nums">
+                          {money((Number(wizData.budget) * item.pct) / 100)}
+                        </b>
                       </div>
                     ))}
                   </div>
@@ -986,7 +1366,7 @@ export default function PlanforiWebApp() {
                 {wizErr ? <p className="text-xs font-semibold text-[#D92D20] mb-2">{wizErr}</p> : null}
                 <button
                   type="button"
-                  className="pf-btn pf-btn-primary w-full"
+                  className="pf-btn pf-btn-primary pf-cta-float w-full"
                   onClick={() => {
                     const b = Number(wizData.budget)
                     if (!(b > 0)) {
@@ -1044,14 +1424,14 @@ export default function PlanforiWebApp() {
                     <Icon size={17} />
                     <span>{label}</span>
                     {key === "alerts" && alerts.length > 0 ? (
-                      <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-[#F28C45] text-white font-bold">
+                      <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-[#e0559f] text-white font-bold">
                         {alerts.length}
                       </span>
                     ) : null}
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary w-full mt-6 text-xs">
+              <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary pf-cta-float w-full mt-6 text-xs">
                 <Plus size={15} /> New Event
               </button>
             </aside>
@@ -1061,7 +1441,7 @@ export default function PlanforiWebApp() {
                 <div className="space-y-6">
                   <div className="pf-hero-banner">
                     <div>
-                      <span className="text-[11px] uppercase tracking-wider font-bold text-[#F28C45]">
+                      <span className="text-[11px] uppercase tracking-wider font-bold text-[#e0559f]">
                         {state.type === "pro" ? "Professional Planner Workspace" : "Personal Event Hub"}
                       </span>
                       <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1 tracking-tight">
@@ -1073,7 +1453,7 @@ export default function PlanforiWebApp() {
                           : "Create your first event to start planning with automated budgets and checklists."}
                       </p>
                     </div>
-                    <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary shrink-0">
+                    <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary pf-cta-float shrink-0">
                       <Plus size={16} /> New Event
                     </button>
                   </div>
@@ -1084,36 +1464,36 @@ export default function PlanforiWebApp() {
                         <div className="pf-stat-card">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[#475467]">Clients</span>
-                            <span className="pf-icon-badge pf-icon-navy"><Users size={15} /></span>
+                            <span className="pf-icon-badge pf-icon-ink"><Users size={15} /></span>
                           </div>
-                          <strong className="text-2xl font-extrabold text-[#17243A] block mt-2 tabular-nums">
+                          <strong className="text-2xl font-extrabold text-[#161616] block mt-2 tabular-nums">
                             {state.clients.length}
                           </strong>
                         </div>
                         <div className="pf-stat-card">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[#475467]">Active Events</span>
-                            <span className="pf-icon-badge pf-icon-orange"><Calendar size={15} /></span>
+                            <span className="pf-icon-badge pf-icon-pink"><Calendar size={15} /></span>
                           </div>
-                          <strong className="text-2xl font-extrabold text-[#17243A] block mt-2 tabular-nums">
+                          <strong className="text-2xl font-extrabold text-[#161616] block mt-2 tabular-nums">
                             {state.events.length}
                           </strong>
                         </div>
                         <div className="pf-stat-card">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[#475467]">Open Tasks</span>
-                            <span className="pf-icon-badge pf-icon-green"><CheckCircle2 size={15} /></span>
+                            <span className="pf-icon-badge pf-icon-cream"><CheckCircle2 size={15} /></span>
                           </div>
-                          <strong className="text-2xl font-extrabold text-[#17243A] block mt-2 tabular-nums">
+                          <strong className="text-2xl font-extrabold text-[#161616] block mt-2 tabular-nums">
                             {state.events.reduce((a, e) => a + e.tasks.filter((t) => !t.done).length, 0)}
                           </strong>
                         </div>
                         <div className="pf-stat-card">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[#475467]">Payments Due</span>
-                            <span className="pf-icon-badge pf-icon-orange"><CreditCard size={15} /></span>
+                            <span className="pf-icon-badge pf-icon-pink"><CreditCard size={15} /></span>
                           </div>
-                          <strong className="text-2xl font-extrabold text-[#F28C45] block mt-2 tabular-nums">
+                          <strong className="text-2xl font-extrabold text-[#e0559f] block mt-2 tabular-nums">
                             {state.events.reduce(
                               (a, e) =>
                                 a + e.vend.filter((x) => x.status === "Booked" && (x.quote ?? 0) > paidForVendor(x)).length,
@@ -1127,18 +1507,18 @@ export default function PlanforiWebApp() {
                         <div className="pf-stat-card">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[#475467]">Total Events</span>
-                            <span className="pf-icon-badge pf-icon-orange"><Calendar size={15} /></span>
+                            <span className="pf-icon-badge pf-icon-pink"><Calendar size={15} /></span>
                           </div>
-                          <strong className="text-2xl font-extrabold text-[#17243A] block mt-2 tabular-nums">
+                          <strong className="text-2xl font-extrabold text-[#161616] block mt-2 tabular-nums">
                             {state.events.length}
                           </strong>
                         </div>
                         <div className="pf-stat-card">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[#475467]">Upcoming</span>
-                            <span className="pf-icon-badge pf-icon-green"><Clock size={15} /></span>
+                            <span className="pf-icon-badge pf-icon-cream"><Clock size={15} /></span>
                           </div>
-                          <strong className="text-2xl font-extrabold text-[#36A875] block mt-2 tabular-nums">
+                          <strong className="text-2xl font-extrabold text-[#e0559f] block mt-2 tabular-nums">
                             {state.events.filter((e) => daysLeft(e.date) >= 0).length}
                           </strong>
                         </div>
@@ -1148,7 +1528,7 @@ export default function PlanforiWebApp() {
 
                   {state.events.length > 0 ? (
                     <div>
-                      <h2 className="text-base font-bold text-[#17243A] mb-3">Your Events</h2>
+                      <h2 className="text-base font-bold text-[#161616] mb-3">Your Events</h2>
                       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {state.events.map((e) => (
                           <button
@@ -1159,18 +1539,18 @@ export default function PlanforiWebApp() {
                           >
                             <div className="flex justify-between items-start gap-3">
                               <div className="flex items-center gap-3">
-                                <span className="w-10 h-10 rounded-xl bg-[#FFF8F0] border border-[#F1DEC8] flex items-center justify-center text-[#F28C45] shrink-0">
+                                <span className="w-10 h-10 rounded-xl bg-[#fdf4e8] border border-[#161616] flex items-center justify-center text-[#e0559f] shrink-0">
                                   <EventIcon cat={e.cat} size={18} />
                                 </span>
                                 <div>
-                                  <div className="font-bold text-[#17243A] text-sm">{e.name}</div>
+                                  <div className="font-bold text-[#161616] text-sm">{e.name}</div>
                                   <div className="text-xs text-[#475467] mt-0.5">
                                     {formatDate(e.date)} · {e.loc}
                                     {e.client ? ` · ${e.client}` : ""}
                                   </div>
                                 </div>
                               </div>
-                              <span className="pf-chip pf-chip-orange shrink-0">
+                              <span className="pf-chip pf-chip-pink shrink-0">
                                 {daysLeft(e.date) < 0 ? "Done" : `${daysLeft(e.date)}d`}
                               </span>
                             </div>
@@ -1180,7 +1560,7 @@ export default function PlanforiWebApp() {
                               </div>
                               <div className="flex justify-between items-center text-xs text-[#475467] mt-2">
                                 <span className="font-medium tabular-nums">{eventPct(e)}% complete</span>
-                                <span className="text-[#17243A] font-semibold inline-flex items-center gap-1">
+                                <span className="text-[#161616] font-semibold inline-flex items-center gap-1">
                                   Open <ArrowRight size={12} />
                                 </span>
                               </div>
@@ -1196,7 +1576,7 @@ export default function PlanforiWebApp() {
               {state.nav === "events" ? (
                 <div>
                   <div className="flex justify-between items-center mb-5">
-                    <h1 className="text-2xl font-extrabold text-[#17243A]">My Events</h1>
+                    <h1 className="text-2xl font-extrabold text-[#161616]">My Events</h1>
                     <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary">
                       <Plus size={16} /> New Event
                     </button>
@@ -1215,11 +1595,11 @@ export default function PlanforiWebApp() {
                           className="pf-card text-left hover:border-[#CBD5E1] transition cursor-pointer"
                         >
                           <div className="flex justify-between items-center gap-2">
-                            <span className="inline-flex items-center gap-2 font-bold text-[#17243A] text-sm">
+                            <span className="inline-flex items-center gap-2 font-bold text-[#161616] text-sm">
                               <EventIcon cat={e.cat} size={16} />
                               {e.name}
                             </span>
-                            <span className="pf-chip pf-chip-green">{eventPct(e)}%</span>
+                            <span className="pf-chip pf-chip-pink">{eventPct(e)}%</span>
                           </div>
                           <div className="text-xs text-[#475467] mt-2 tabular-nums">
                             {formatDate(e.date)} · {e.loc} · {money(e.budget)}
@@ -1234,7 +1614,7 @@ export default function PlanforiWebApp() {
               {state.nav === "clients" ? (
                 <div>
                   <div className="flex justify-between items-center mb-5">
-                    <h1 className="text-2xl font-extrabold text-[#17243A]">Clients</h1>
+                    <h1 className="text-2xl font-extrabold text-[#161616]">Clients</h1>
                     <button
                       type="button"
                       className="pf-btn pf-btn-primary"
@@ -1250,11 +1630,11 @@ export default function PlanforiWebApp() {
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {state.clients.map((c) => (
                       <div key={c.n} className="pf-card flex items-start gap-3">
-                        <span className="pf-icon-badge pf-icon-navy">
+                        <span className="pf-icon-badge pf-icon-ink">
                           <User size={16} />
                         </span>
                         <div>
-                          <div className="font-bold text-[#17243A] text-sm">{c.n}</div>
+                          <div className="font-bold text-[#161616] text-sm">{c.n}</div>
                           <div className="text-xs text-[#475467] mt-1">
                             {c.p || "No phone"} · {state.events.filter((e) => e.client === c.n).length} event(s)
                           </div>
@@ -1267,7 +1647,7 @@ export default function PlanforiWebApp() {
 
               {state.nav === "vendors" ? (
                 <div>
-                  <h1 className="text-2xl font-extrabold text-[#17243A] mb-1">Vendor Directory</h1>
+                  <h1 className="text-2xl font-extrabold text-[#161616] mb-1">Vendor Directory</h1>
                   <p className="text-xs text-[#475467] mb-4">
                     Shortlisting for: <b>{(currentEvent ?? state.events[0])?.name || "Create an event first"}</b>
                   </p>
@@ -1306,34 +1686,30 @@ export default function PlanforiWebApp() {
                         return (
                           <div key={x[1]} className="pf-card flex flex-col justify-between gap-3">
                             <div className="flex items-start gap-3">
-                              <span className="pf-icon-badge pf-icon-orange">
+                              <span className="pf-icon-badge pf-icon-pink">
                                 <CategoryIcon cat={x[0]} size={16} />
                               </span>
                               <div className="min-w-0 flex-1">
-                                <div className="font-bold text-[#17243A] text-sm truncate">{x[1]}</div>
+                                <div className="font-bold text-[#161616] text-sm truncate">{x[1]}</div>
                                 <div className="text-xs text-[#475467] mt-0.5">
                                   {x[0]} · {x[4]}
                                 </div>
                               </div>
-                              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#17243A]">
-                                <Star size={12} className="text-[#F28C45] fill-[#F28C45]" />
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#161616]">
+                                <Star size={12} className="text-[#e0559f] fill-[#e0559f]" />
                                 {x[3]}
                               </span>
                             </div>
                             <div className="flex items-center justify-between pt-3 border-t border-[#F2F4F7]">
-                              <span className="text-xs font-semibold text-[#17243A] tabular-nums">
+                              <span className="text-xs font-semibold text-[#161616] tabular-nums">
                                 From {money(vp(x[2]))}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => toggleShortlist(idx)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
-                                  listed
-                                    ? "bg-[#E6F6EE] text-[#1B7A4E]"
-                                    : "bg-[#17243A] text-white hover:bg-[#1F304D]"
-                                }`}
+                                className={listed ? "pf-action-pink" : "pf-action-dark"}
                               >
-                                {listed ? "Shortlisted" : "Shortlist"}
+                                {listed ? "Shortlisted ✓" : "Shortlist"}
                               </button>
                             </div>
                           </div>
@@ -1345,7 +1721,7 @@ export default function PlanforiWebApp() {
 
               {state.nav === "alerts" ? (
                 <div>
-                  <h1 className="text-2xl font-extrabold text-[#17243A] mb-4">Notifications</h1>
+                  <h1 className="text-2xl font-extrabold text-[#161616] mb-4">Notifications</h1>
                   {alerts.length === 0 ? (
                     <div className="pf-card text-center py-10 text-[#475467]">
                       All caught up. No upcoming deadlines or balances due.
@@ -1358,15 +1734,15 @@ export default function PlanforiWebApp() {
                           a.tone === "red"
                             ? "bg-[#FEE4E2] text-[#D92D20]"
                             : a.tone === "orange"
-                            ? "pf-icon-orange"
-                            : "pf-icon-navy"
+                            ? "pf-icon-pink"
+                            : "pf-icon-ink"
                         return (
                           <div key={i} className="pf-card flex items-center gap-3.5">
                             <span className={`pf-icon-badge ${badgeClass}`}>
                               <Icon size={16} />
                             </span>
                             <div>
-                              <div className="font-semibold text-sm text-[#17243A]">{a.title}</div>
+                              <div className="font-semibold text-sm text-[#161616]">{a.title}</div>
                               <div className="text-xs text-[#475467]">{a.sub}</div>
                             </div>
                           </div>
@@ -1379,13 +1755,13 @@ export default function PlanforiWebApp() {
 
               {state.nav === "me" ? (
                 <div className="max-w-md space-y-4">
-                  <h1 className="text-2xl font-extrabold text-[#17243A]">Profile &amp; Settings</h1>
+                  <h1 className="text-2xl font-extrabold text-[#161616]">Profile &amp; Settings</h1>
                   <div className="pf-card flex items-center gap-4">
-                    <span className="w-12 h-12 rounded-2xl bg-[#17243A] text-white font-bold text-lg flex items-center justify-center">
+                    <span className="w-12 h-12 rounded-2xl bg-[#161616] text-white font-bold text-lg flex items-center justify-center">
                       {(state.email || "D").charAt(0).toUpperCase()}
                     </span>
                     <div>
-                      <div className="font-bold text-[#17243A]">{state.email || "Demo User"}</div>
+                      <div className="font-bold text-[#161616]">{state.email || "Demo User"}</div>
                       <div className="text-xs text-[#475467] mt-0.5">
                         {state.type === "pro" ? "Professional Planner" : "Individual Host"} ·{" "}
                         {state.country === "NG" ? "Nigeria (₦)" : "Ghana (GH₵)"}
@@ -1469,7 +1845,7 @@ export default function PlanforiWebApp() {
                   {currentEvent.client ? ` · Client: ${currentEvent.client}` : ""}
                 </p>
               </div>
-              <span className="pf-chip pf-chip-orange shrink-0">
+              <span className="pf-chip pf-chip-pink shrink-0">
                 {daysLeft(currentEvent.date) < 0 ? "Done" : `${daysLeft(currentEvent.date)}d left`}
               </span>
             </div>
@@ -1477,7 +1853,7 @@ export default function PlanforiWebApp() {
             <div className="pf-ws-body">
               {state.tab === "overview" ? (
                 <div className="space-y-4 max-w-5xl mx-auto">
-                  <div className="pf-card flex items-center gap-6 bg-[#FFF8F0]">
+                  <div className="pf-card flex items-center gap-6 bg-[#fdf4e8]">
                     <svg width="88" height="88" viewBox="0 0 100 100" className="shrink-0">
                       <circle cx="50" cy="50" r="42" fill="none" stroke="#E4E7EC" strokeWidth="9" />
                       <circle
@@ -1485,18 +1861,18 @@ export default function PlanforiWebApp() {
                         cy="50"
                         r="42"
                         fill="none"
-                        stroke="#36A875"
+                        stroke="#e0559f"
                         strokeWidth="9"
                         strokeLinecap="round"
                         strokeDasharray={`${(2 * Math.PI * 42 * eventPct(currentEvent)) / 100} ${2 * Math.PI * 42}`}
                         transform="rotate(-90 50 50)"
                       />
-                      <text x="50" y="57" textAnchor="middle" fontSize="20" fontWeight="800" fill="#17243A">
+                      <text x="50" y="57" textAnchor="middle" fontSize="20" fontWeight="800" fill="#161616">
                         {eventPct(currentEvent)}%
                       </text>
                     </svg>
                     <div>
-                      <div className="text-2xl font-extrabold text-[#17243A]">
+                      <div className="text-2xl font-extrabold text-[#161616]">
                         {daysLeft(currentEvent.date) < 0
                           ? "Event Completed"
                           : `${daysLeft(currentEvent.date)} days to go`}
@@ -1510,7 +1886,7 @@ export default function PlanforiWebApp() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                     <div className="pf-stat-card">
                       <span className="text-xs font-semibold text-[#475467]">Budget Used</span>
-                      <strong className="text-lg font-extrabold text-[#17243A] block mt-1 tabular-nums">
+                      <strong className="text-lg font-extrabold text-[#161616] block mt-1 tabular-nums">
                         {money(spentForEvent(currentEvent))}
                       </strong>
                       <span className="text-[11px] text-[#475467] tabular-nums">
@@ -1519,20 +1895,20 @@ export default function PlanforiWebApp() {
                     </div>
                     <div className="pf-stat-card">
                       <span className="text-xs font-semibold text-[#475467]">Tasks</span>
-                      <strong className="text-lg font-extrabold text-[#17243A] block mt-1 tabular-nums">
+                      <strong className="text-lg font-extrabold text-[#161616] block mt-1 tabular-nums">
                         {currentEvent.tasks.filter((t) => t.done).length}/{currentEvent.tasks.length}
                       </strong>
-                      <span className="text-[11px] text-[#36A875] font-semibold">{eventPct(currentEvent)}% done</span>
+                      <span className="text-[11px] text-[#e0559f] font-semibold">{eventPct(currentEvent)}% done</span>
                     </div>
                     <div className="pf-stat-card">
                       <span className="text-xs font-semibold text-[#475467]">Vendors Booked</span>
-                      <strong className="text-lg font-extrabold text-[#17243A] block mt-1 tabular-nums">
+                      <strong className="text-lg font-extrabold text-[#161616] block mt-1 tabular-nums">
                         {currentEvent.vend.filter((v) => v.status === "Booked").length}/{currentEvent.vend.length}
                       </strong>
                     </div>
                     <div className="pf-stat-card">
                       <span className="text-xs font-semibold text-[#475467]">Outstanding Pay</span>
-                      <strong className="text-lg font-extrabold text-[#F28C45] block mt-1 tabular-nums">
+                      <strong className="text-lg font-extrabold text-[#e0559f] block mt-1 tabular-nums">
                         {money(
                           currentEvent.vend
                             .filter((v) => v.status === "Booked")
@@ -1542,13 +1918,13 @@ export default function PlanforiWebApp() {
                     </div>
                     <div className="pf-stat-card">
                       <span className="text-xs font-semibold text-[#475467]">Guest RSVPs</span>
-                      <strong className="text-lg font-extrabold text-[#17243A] block mt-1 tabular-nums">
+                      <strong className="text-lg font-extrabold text-[#161616] block mt-1 tabular-nums">
                         {currentEvent.gl.filter((g) => g.r === "Yes").length} yes / {currentEvent.gl.length}
                       </strong>
                     </div>
                     <div className="pf-stat-card">
                       <span className="text-xs font-semibold text-[#475467]">Souvenirs</span>
-                      <strong className="text-lg font-extrabold text-[#17243A] block mt-1 tabular-nums">
+                      <strong className="text-lg font-extrabold text-[#161616] block mt-1 tabular-nums">
                         {money(currentEvent.guests * currentEvent.souv.unit)}
                       </strong>
                     </div>
@@ -1558,11 +1934,11 @@ export default function PlanforiWebApp() {
 
               {state.tab === "budget" ? (
                 <div className="space-y-3 max-w-4xl mx-auto">
-                  <div className="pf-card bg-[#17243A] text-white border-0">
+                  <div className="pf-card-dark">
                     <div className="flex flex-wrap justify-between items-center gap-3">
                       <div>
-                        <span className="text-xs text-[#F28C45] font-bold uppercase">Total Budget</span>
-                        <div className="text-2xl font-extrabold tabular-nums">{money(currentEvent.budget)}</div>
+                        <span className="text-xs text-[#ffadd9] font-bold uppercase">Total Budget</span>
+                        <div className="text-2xl font-extrabold text-white tabular-nums">{money(currentEvent.budget)}</div>
                       </div>
                       <div>
                         <span className="text-xs text-[#CBD5E1] uppercase">Remaining to Allocate</span>
@@ -1570,7 +1946,7 @@ export default function PlanforiWebApp() {
                           className={`text-xl font-extrabold tabular-nums ${
                             currentEvent.budget - allocatedForEvent(currentEvent) < 0
                               ? "text-[#FF6B6B]"
-                              : "text-[#36A875]"
+                              : "text-[#e0559f]"
                           }`}
                         >
                           {money(currentEvent.budget - allocatedForEvent(currentEvent))}
@@ -1580,7 +1956,7 @@ export default function PlanforiWebApp() {
                     <div className="flex flex-wrap gap-2 mt-4">
                       <button
                         type="button"
-                        className="px-3.5 py-1.5 rounded-lg bg-[#F28C45] text-white text-xs font-semibold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-lg bg-[#e0559f] text-white text-xs font-semibold cursor-pointer"
                         onClick={() => {
                           setSheetInput1("")
                           setSheet({ type: "increaseBudget" })
@@ -1592,15 +1968,16 @@ export default function PlanforiWebApp() {
                         type="button"
                         className="px-3.5 py-1.5 rounded-lg bg-white/10 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
                         onClick={() => {
-                          const splits = RULES[currentEvent.cat] ?? RULES.Wedding
+                          const splits =
+                            EVENT_BUDGET_TEMPLATES[currentEvent.cat] ?? EVENT_BUDGET_TEMPLATES.Wedding
                           updateCurrentEvent((e) => {
                             const nextAlloc = { ...e.alloc }
-                            CATEGORIES.forEach((k, i) => {
-                              nextAlloc[k] = Math.round((e.budget * splits[i]) / 100)
+                            splits.forEach((item) => {
+                              nextAlloc[item.name] = Math.round((e.budget * item.pct) / 100)
                             })
                             return { ...e, alloc: nextAlloc }
                           })
-                          triggerToast("Budget suggestions applied")
+                          triggerToast(`${currentEvent.cat} budget suggestions applied`)
                         }}
                       >
                         <Wand2 size={13} /> Auto Re-suggest
@@ -1618,14 +1995,14 @@ export default function PlanforiWebApp() {
                     return (
                       <div key={cat} className="pf-card">
                         <div className="flex justify-between items-center gap-2">
-                          <span className="font-bold text-[#17243A] text-sm inline-flex items-center gap-2">
-                            <span className="pf-icon-badge pf-icon-navy w-7 h-7 rounded-lg">
+                          <span className="font-bold text-[#161616] text-sm inline-flex items-center gap-2">
+                            <span className="pf-icon-badge pf-icon-ink w-7 h-7 rounded-lg">
                               <CategoryIcon cat={cat} size={14} />
                             </span>
                             {cat}
                           </span>
                           <div className="flex items-center gap-2">
-                            <span className="font-extrabold text-[#17243A] text-sm tabular-nums">
+                            <span className="font-extrabold text-[#161616] text-sm tabular-nums">
                               {money(allocAmt)}
                             </span>
                             <button
@@ -1652,7 +2029,7 @@ export default function PlanforiWebApp() {
                         </div>
                         <input
                           type="range"
-                          className="w-full accent-[#F28C45] my-2"
+                          className="w-full accent-[#e0559f] my-2"
                           min={0}
                           max={Math.max(10000, Math.round(currentEvent.budget * 0.7))}
                           step={Math.max(1000, Math.round(currentEvent.budget / 200))}
@@ -1687,7 +2064,7 @@ export default function PlanforiWebApp() {
                               setSheetInput2("")
                               setSheet({ type: "expense", cat })
                             }}
-                            className="text-xs font-semibold text-[#F28C45] cursor-pointer"
+                            className="text-xs font-semibold text-[#e0559f] cursor-pointer"
                           >
                             + Log Expense
                           </button>
@@ -1698,7 +2075,7 @@ export default function PlanforiWebApp() {
                               <div key={ex.idx} className="flex items-center justify-between text-xs text-[#475467]">
                                 <span>{ex.note || "Expense"}</span>
                                 <div className="flex items-center gap-2">
-                                  <b className="text-[#17243A] tabular-nums">{money(ex.amt)}</b>
+                                  <b className="text-[#161616] tabular-nums">{money(ex.amt)}</b>
                                   <button
                                     type="button"
                                     aria-label="Delete expense"
@@ -1750,7 +2127,7 @@ export default function PlanforiWebApp() {
               {state.tab === "tasks" ? (
                 <div className="space-y-3 max-w-4xl mx-auto">
                   <div className="pf-card">
-                    <div className="flex justify-between text-sm font-bold text-[#17243A] mb-2">
+                    <div className="flex justify-between text-sm font-bold text-[#161616] mb-2">
                       <span>Checklist Progress</span>
                       <span className="tabular-nums">{eventPct(currentEvent)}%</span>
                     </div>
@@ -1764,13 +2141,13 @@ export default function PlanforiWebApp() {
                       type="button"
                       onClick={() => toggleTask(idx)}
                       className={`pf-card w-full flex items-center gap-3 text-left transition cursor-pointer ${
-                        t.done ? "bg-[#F8FAFC] border-[#A6F4C5]" : "hover:border-[#CBD5E1]"
+                        t.done ? "bg-[#fdf4e8] border-[#A6F4C5]" : "hover:border-[#CBD5E1]"
                       }`}
                     >
                       <span
                         className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-transform ${
                           t.done
-                            ? "bg-[#36A875] border-[#36A875] text-white scale-105"
+                            ? "bg-[#e0559f] border-[#e0559f] text-white scale-105"
                             : "border-[#D0D5DD]"
                         }`}
                       >
@@ -1778,12 +2155,12 @@ export default function PlanforiWebApp() {
                       </span>
                       <span
                         className={`flex-1 text-sm font-semibold ${
-                          t.done ? "line-through text-[#667085]" : "text-[#17243A]"
+                          t.done ? "line-through text-[#667085]" : "text-[#161616]"
                         }`}
                       >
                         {t.t}
                       </span>
-                      <span className="pf-chip pf-chip-navy">{formatDate(t.due)}</span>
+                      <span className="pf-chip pf-chip-ink">{formatDate(t.due)}</span>
                     </button>
                   ))}
                   <div className="pf-card flex flex-col sm:flex-row gap-2">
@@ -1843,32 +2220,30 @@ export default function PlanforiWebApp() {
                         return (
                           <div key={x[1]} className="pf-card flex flex-col justify-between gap-3">
                             <div className="flex items-start gap-3">
-                              <span className="pf-icon-badge pf-icon-orange">
+                              <span className="pf-icon-badge pf-icon-pink">
                                 <CategoryIcon cat={x[0]} size={16} />
                               </span>
                               <div className="min-w-0 flex-1">
-                                <div className="font-bold text-sm text-[#17243A] truncate">{x[1]}</div>
+                                <div className="font-bold text-sm text-[#161616] truncate">{x[1]}</div>
                                 <div className="text-xs text-[#475467]">
                                   {x[0]} · {x[4]}
                                 </div>
                               </div>
-                              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#17243A]">
-                                <Star size={12} className="text-[#F28C45] fill-[#F28C45]" />
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#161616]">
+                                <Star size={12} className="text-[#e0559f] fill-[#e0559f]" />
                                 {x[3]}
                               </span>
                             </div>
                             <div className="flex items-center justify-between pt-3 border-t border-[#F2F4F7]">
-                              <span className="text-xs font-semibold text-[#17243A] tabular-nums">
+                              <span className="text-xs font-semibold text-[#161616] tabular-nums">
                                 From {money(vp(x[2]))}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => toggleShortlist(idx)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                                  listed ? "bg-[#E6F6EE] text-[#1B7A4E]" : "bg-[#17243A] text-white"
-                                }`}
+                                className={listed ? "pf-action-pink" : "pf-action-dark"}
                               >
-                                {listed ? "Shortlisted" : "Shortlist"}
+                                {listed ? "Shortlisted ✓" : "Shortlist"}
                               </button>
                             </div>
                           </div>
@@ -1891,13 +2266,13 @@ export default function PlanforiWebApp() {
                       return (
                         <div key={x.vid} className="pf-card">
                           <div className="flex justify-between items-center">
-                            <span className="font-bold text-[#17243A] inline-flex items-center gap-2">
-                              <span className="pf-icon-badge pf-icon-navy w-7 h-7 rounded-lg">
+                            <span className="font-bold text-[#161616] inline-flex items-center gap-2">
+                              <span className="pf-icon-badge pf-icon-ink w-7 h-7 rounded-lg">
                                 <CategoryIcon cat={x.cat} size={14} />
                               </span>
                               {x.name}
                             </span>
-                            <span className={`pf-chip ${x.status === "Booked" ? "pf-chip-green" : "pf-chip-orange"}`}>
+                            <span className={`pf-chip ${x.status === "Booked" ? "pf-chip-pink" : "pf-chip-pink"}`}>
                               {x.status}
                             </span>
                           </div>
@@ -1912,7 +2287,7 @@ export default function PlanforiWebApp() {
                                   style={{ width: `${Math.min(100, (100 * paid) / x.quote)}%` }}
                                 />
                               </div>
-                              <div className="text-xs font-bold text-[#F28C45] mt-1 tabular-nums">
+                              <div className="text-xs font-bold text-[#e0559f] mt-1 tabular-nums">
                                 Balance: {money(bal)}
                               </div>
                             </>
@@ -1920,7 +2295,7 @@ export default function PlanforiWebApp() {
                           <div className="flex flex-wrap gap-2 mt-3">
                             <button
                               type="button"
-                              className="px-3 py-1.5 rounded-lg border border-[#E4E7EC] text-xs font-semibold text-[#17243A] cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-[#E4E7EC] text-xs font-semibold text-[#161616] cursor-pointer"
                               onClick={() => {
                                 setSheetInput1(x.quote ? String(x.quote) : "")
                                 setSheet({ type: "quote", vendIdx: idx })
@@ -1931,7 +2306,7 @@ export default function PlanforiWebApp() {
                             {x.quote && x.status !== "Booked" ? (
                               <button
                                 type="button"
-                                className="px-3 py-1.5 rounded-lg bg-[#36A875] text-white text-xs font-semibold cursor-pointer"
+                                className="pf-action-pink"
                                 onClick={() => {
                                   updateCurrentEvent((e) => ({
                                     ...e,
@@ -1946,7 +2321,7 @@ export default function PlanforiWebApp() {
                             {x.status === "Booked" ? (
                               <button
                                 type="button"
-                                className="px-3 py-1.5 rounded-lg bg-[#F28C45] text-white text-xs font-semibold cursor-pointer"
+                                className="pf-action-pink"
                                 onClick={() => {
                                   setSheetInput1("")
                                   setSheetInput2("")
@@ -1966,36 +2341,157 @@ export default function PlanforiWebApp() {
 
               {state.tab === "guests" ? (
                 <div className="space-y-4 max-w-4xl mx-auto">
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="pf-stat-card text-center">
-                      <span className="text-xs text-[#36A875] font-bold">Attending</span>
-                      <strong className="text-2xl font-extrabold text-[#17243A] block tabular-nums">
-                        {currentEvent.gl.filter((g) => g.r === "Yes").length}
-                      </strong>
-                    </div>
-                    <div className="pf-stat-card text-center">
-                      <span className="text-xs text-[#F28C45] font-bold">Pending</span>
-                      <strong className="text-2xl font-extrabold text-[#17243A] block tabular-nums">
-                        {currentEvent.gl.filter((g) => g.r === "Pending").length}
-                      </strong>
-                    </div>
-                    <div className="pf-stat-card text-center">
-                      <span className="text-xs text-[#D92D20] font-bold">Declined</span>
-                      <strong className="text-2xl font-extrabold text-[#17243A] block tabular-nums">
-                        {currentEvent.gl.filter((g) => g.r === "No").length}
-                      </strong>
-                    </div>
+                  {/* Clear 3-Way Section Switcher: RSVP vs Gift Registry vs Souvenirs */}
+                  <div className="grid sm:grid-cols-3 gap-2.5 p-2 rounded-2xl bg-white border-2 border-[#161616]">
+                    {(
+                      [
+                        {
+                          key: "rsvp",
+                          label: "Guest List & RSVP",
+                          sub: `${currentEvent.gl.filter((g) => g.r === "Yes").length} confirmed · Invitations`,
+                          Icon: Users,
+                        },
+                        {
+                          key: "registry",
+                          label: "Gift Registry",
+                          sub: `${money(
+                            (currentEvent.giftContributions ?? []).reduce(
+                              (acc, c) => acc + (Number(c.amount) || 0),
+                              0
+                            )
+                          )} received from guests`,
+                          Icon: Gift,
+                        },
+                        {
+                          key: "souvenirs",
+                          label: "Souvenirs & Favors",
+                          sub: `${currentEvent.guests} pcs · ${currentEvent.souv.state} for guests`,
+                          Icon: Sparkles,
+                        },
+                      ] as const
+                    ).map(({ key, label, sub, Icon }) => {
+                      const active = guestsSubTab === key
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setGuestsSubTab(key)}
+                          className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-start gap-2.5 ${
+                            active
+                              ? "bg-[#161616] text-white border-[#161616] shadow-[3px_3px_0_#ffadd9]"
+                              : "bg-[#fdf4e8] text-[#161616] border-[#161616]/25 hover:border-[#161616]"
+                          }`}
+                        >
+                          <span
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                              active ? "bg-[#ffadd9] text-[#161616]" : "bg-white text-[#e0559f] border border-[#161616]/20"
+                            }`}
+                          >
+                            <Icon size={16} />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-extrabold">{label}</span>
+                            <span
+                              className={`block text-[11px] truncate ${
+                                active ? "text-[#ffadd9]" : "text-[#475467]"
+                              }`}
+                            >
+                              {sub}
+                            </span>
+                          </span>
+                        </button>
+                      )
+                    })}
                   </div>
 
-                  <div className="pf-card flex flex-col sm:flex-row gap-2">
+                  {guestsSubTab === "rsvp" ? (
+                    <div className="space-y-4 pf-fade-in">
+                      <div className="grid grid-cols-3 gap-3">
+                        <div className="pf-stat-card text-center">
+                          <span className="text-xs text-[#e0559f] font-bold">Attending</span>
+                          <strong className="text-2xl font-extrabold text-[#161616] block tabular-nums">
+                            {currentEvent.gl.filter((g) => g.r === "Yes").length}
+                          </strong>
+                        </div>
+                        <div className="pf-stat-card text-center">
+                          <span className="text-xs text-[#e0559f] font-bold">Pending</span>
+                          <strong className="text-2xl font-extrabold text-[#161616] block tabular-nums">
+                            {currentEvent.gl.filter((g) => g.r === "Pending").length}
+                          </strong>
+                        </div>
+                        <div className="pf-stat-card text-center">
+                          <span className="text-xs text-[#D92D20] font-bold">Declined</span>
+                          <strong className="text-2xl font-extrabold text-[#161616] block tabular-nums">
+                            {currentEvent.gl.filter((g) => g.r === "No").length}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {/* Send Invitation (RSVP) Bar */}
+                      <div className="pf-card-dark flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs uppercase tracking-wider font-bold text-[#ffadd9]">
+                            Guest Attendance &amp; RSVP Invitations
+                          </div>
+                          <div className="text-sm font-semibold text-white mt-0.5">
+                            {currentEvent.gl.filter((g) => g.invited).length} of {currentEvent.gl.length} guests invited
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const rSlug =
+                                (currentEvent.website?.subdomain ||
+                                  currentEvent.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")) ||
+                                `event-${currentEvent.id}`
+                              const url = `${window.location.origin}/e/${rSlug}#rsvp`
+                              if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {})
+                              triggerToast("RSVP invite link copied")
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-white/10 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                          >
+                            <Copy size={13} /> Copy RSVP Link
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateCurrentEvent((e) => ({
+                                ...e,
+                                gl: e.gl.map((g) => ({ ...g, invited: true })),
+                              }))
+                              triggerToast("Invitations sent to all guests")
+                            }}
+                            className="pf-action-pink inline-flex items-center gap-1.5"
+                          >
+                            <Send size={13} /> Send All Invites
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setState((p) => ({ ...p, tab: "website" }))}
+                            className="px-3 py-1.5 rounded-full bg-white text-[#161616] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                          >
+                            <Globe size={13} /> Preview Event Site
+                          </button>
+                        </div>
+                      </div>
+
+                  <div className="pf-card grid sm:grid-cols-4 gap-2">
                     <input
-                      className="pf-input mb-0 flex-1"
-                      placeholder="Guest full name..."
+                      className="pf-input mb-0 sm:col-span-1"
+                      placeholder="Guest name..."
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
                     />
+                    <input
+                      className="pf-input mb-0 sm:col-span-1"
+                      placeholder="Email (for RSVP)..."
+                      type="email"
+                      value={guestEmail}
+                      onChange={(e) => setGuestEmail(e.target.value)}
+                    />
                     <select
-                      className="pf-input mb-0 sm:w-36"
+                      className="pf-input mb-0"
                       value={guestGroup}
                       onChange={(e) => setGuestGroup(e.target.value)}
                     >
@@ -2011,9 +2507,19 @@ export default function PlanforiWebApp() {
                         if (!guestName.trim()) return
                         updateCurrentEvent((e) => ({
                           ...e,
-                          gl: [...e.gl, { n: guestName.trim(), g: guestGroup, r: "Pending" }],
+                          gl: [
+                            ...e.gl,
+                            {
+                              n: guestName.trim(),
+                              email: guestEmail.trim() || undefined,
+                              g: guestGroup,
+                              r: "Pending",
+                              invited: false,
+                            },
+                          ],
                         }))
                         setGuestName("")
+                        setGuestEmail("")
                         triggerToast("Guest added")
                       }}
                     >
@@ -2023,48 +2529,518 @@ export default function PlanforiWebApp() {
 
                   <div className="space-y-2">
                     {currentEvent.gl.map((g, idx) => (
-                      <div key={`${g.n}_${idx}`} className="pf-card flex justify-between items-center">
+                      <div key={`${g.n}_${idx}`} className="pf-card flex flex-wrap justify-between items-center gap-2">
                         <div>
-                          <span className="font-bold text-sm text-[#17243A]">{g.n}</span>{" "}
-                          <span className="pf-chip pf-chip-navy ml-1">{g.g}</span>
+                          <span className="font-bold text-sm text-[#161616]">{g.n}</span>{" "}
+                          <span className="pf-chip pf-chip-ink ml-1">{g.g}</span>
+                          {g.email ? <span className="text-xs text-[#475467] ml-2">{g.email}</span> : null}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next: Record<Rsvp, Rsvp> = { Pending: "Yes", Yes: "No", No: "Pending" }
-                            updateCurrentEvent((e) => ({
-                              ...e,
-                              gl: e.gl.map((item, i) => (i === idx ? { ...item, r: next[item.r] } : item)),
-                            }))
-                          }}
-                          className={`pf-chip cursor-pointer ${
-                            g.r === "Yes" ? "pf-chip-green" : g.r === "No" ? "pf-chip-red" : "pf-chip-orange"
-                          }`}
-                        >
-                          {g.r}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateCurrentEvent((e) => ({
+                                ...e,
+                                gl: e.gl.map((item, i) => (i === idx ? { ...item, invited: true } : item)),
+                              }))
+                              triggerToast(`Invitation sent to ${g.n}`)
+                            }}
+                            className={g.invited ? "pf-chip pf-chip-pink" : "pf-action-dark"}
+                          >
+                            {g.invited ? "Invited ✓" : "Send Invite"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next: Record<Rsvp, Rsvp> = { Pending: "Yes", Yes: "No", No: "Pending" }
+                              updateCurrentEvent((e) => ({
+                                ...e,
+                                gl: e.gl.map((item, i) => (i === idx ? { ...item, r: next[item.r] } : item)),
+                              }))
+                            }}
+                            className={`pf-chip cursor-pointer ${
+                              g.r === "Yes" ? "pf-chip-pink" : g.r === "No" ? "pf-chip-red" : "pf-chip-ink"
+                            }`}
+                          >
+                            RSVP: {g.r}
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
-
-                  <div className="pf-card bg-[#FFF8F0]">
-                    <div className="flex items-center gap-2 font-extrabold text-[#17243A] mb-2">
-                      <Gift size={18} className="text-[#F28C45]" />
-                      <span>Guest Gifts &amp; Souvenirs</span>
                     </div>
-                    <label className="pf-label">Unit Cost ({currencySymbol})</label>
-                    <input
-                      type="number"
-                      className="pf-input"
-                      value={currentEvent.souv.unit || ""}
-                      onChange={(ev) => {
-                        const val = Number(ev.target.value) || 0
-                        updateCurrentEvent((e) => ({ ...e, souv: { ...e.souv, unit: val } }))
-                      }}
-                    />
+                  ) : null}
+
+                  {/* Gift Registry & Host Payout Account */}
+                  {guestsSubTab === "registry" ? (
+                  <div className="pf-card space-y-5 pf-fade-in">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 font-extrabold text-[#161616]">
+                          <Gift size={18} className="text-[#e0559f]" />
+                          <span>Gift Registry ({(currentEvent.registry ?? []).length})</span>
+                        </div>
+                        <p className="text-xs text-[#475467] mt-0.5">
+                          Share your gift link so guests can contribute to items or transfer directly to your account.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="pf-chip pf-chip-pink tabular-nums">
+                          Received:{" "}
+                          {money(
+                            (currentEvent.giftContributions ?? []).reduce(
+                              (acc, c) => acc + (Number(c.amount) || 0),
+                              0
+                            )
+                          )}
+                        </span>
+                        {(() => {
+                          const gSlug =
+                            (currentEvent.website?.subdomain ||
+                              currentEvent.name
+                                .toLowerCase()
+                                .replace(/[^a-z0-9]+/g, "-")
+                                .replace(/^-|-$/g, "")) || `event-${currentEvent.id}`
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const url = `${window.location.origin}/e/${gSlug}#registry`
+                                  if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {})
+                                  triggerToast("Gift Registry link copied")
+                                }}
+                                className="pf-action-dark inline-flex items-center gap-1"
+                              >
+                                <Copy size={12} /> Copy Gift Link
+                              </button>
+                              <a
+                                href={`/e/${gSlug}#registry`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="pf-action-pink inline-flex items-center gap-1"
+                              >
+                                <ExternalLink size={12} /> Open Gift Page
+                              </a>
+                            </>
+                          )
+                        })()}
+                      </div>
+                    </div>
+
+                    {/* Host Account Details for Guests */}
+                    <div className="p-4 rounded-2xl bg-[#fdf4e8] border border-[#161616] space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616] flex items-center gap-1.5">
+                          <Wallet size={14} className="text-[#e0559f]" />
+                          Your Payout / Account Details
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#475467]">
+                          Displayed on your public Gift Page
+                        </span>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="pf-label">Bank / Mobile Money</label>
+                          <input
+                            className="pf-input mb-0"
+                            placeholder="e.g. GTBank, OPay, MTN MoMo"
+                            value={currentEvent.giftAccount?.bankName || ""}
+                            onChange={(e) =>
+                              updateCurrentEvent((ev) => ({
+                                ...ev,
+                                giftAccount: {
+                                  bankName: e.target.value,
+                                  accountNumber: ev.giftAccount?.accountNumber || "",
+                                  accountName: ev.giftAccount?.accountName || "",
+                                  paymentNote: ev.giftAccount?.paymentNote || "",
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Account / Wallet Number</label>
+                          <input
+                            className="pf-input mb-0"
+                            placeholder="e.g. 0123456789"
+                            value={currentEvent.giftAccount?.accountNumber || ""}
+                            onChange={(e) =>
+                              updateCurrentEvent((ev) => ({
+                                ...ev,
+                                giftAccount: {
+                                  bankName: ev.giftAccount?.bankName || "",
+                                  accountNumber: e.target.value,
+                                  accountName: ev.giftAccount?.accountName || "",
+                                  paymentNote: ev.giftAccount?.paymentNote || "",
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Account Holder Name</label>
+                          <input
+                            className="pf-input mb-0"
+                            placeholder="e.g. Tola & Femi"
+                            value={currentEvent.giftAccount?.accountName || ""}
+                            onChange={(e) =>
+                              updateCurrentEvent((ev) => ({
+                                ...ev,
+                                giftAccount: {
+                                  bankName: ev.giftAccount?.bankName || "",
+                                  accountNumber: ev.giftAccount?.accountNumber || "",
+                                  accountName: e.target.value,
+                                  paymentNote: ev.giftAccount?.paymentNote || "",
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Transfer Note for Guests</label>
+                          <input
+                            className="pf-input mb-0"
+                            placeholder="Include your full name in narration"
+                            value={currentEvent.giftAccount?.paymentNote || ""}
+                            onChange={(e) =>
+                              updateCurrentEvent((ev) => ({
+                                ...ev,
+                                giftAccount: {
+                                  bankName: ev.giftAccount?.bankName || "",
+                                  accountNumber: ev.giftAccount?.accountNumber || "",
+                                  accountName: ev.giftAccount?.accountName || "",
+                                  paymentNote: e.target.value,
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Add Gift Item */}
+                    <div className="p-4 rounded-2xl border border-[#161616]/20 bg-[#fcfcfd] space-y-3">
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616]">
+                        Add Registry Gift Item
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="pf-label">Gift Item Name</label>
+                          <input
+                            className="pf-input mb-0"
+                            placeholder="e.g. Espresso Machine, Honeymoon Fund"
+                            value={regName}
+                            onChange={(e) => setRegName(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Target Amount ({currencySymbol})</label>
+                          <input
+                            type="number"
+                            className="pf-input mb-0"
+                            placeholder="e.g. 250000"
+                            value={regPrice}
+                            onChange={(e) => setRegPrice(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Category / Store Note</label>
+                          <input
+                            className="pf-input mb-0"
+                            placeholder="e.g. Kitchen, Travel, Home"
+                            value={regNote}
+                            onChange={(e) => setRegNote(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Item Photo</label>
+                          <div className="flex gap-2 items-center">
+                            {regImage ? (
+                              <img
+                                src={regImage}
+                                alt="Preview"
+                                className="w-11 h-11 rounded-xl object-cover border border-[#161616] shrink-0"
+                              />
+                            ) : null}
+                            <input
+                              className="pf-input mb-0 flex-1"
+                              placeholder="Paste URL or upload..."
+                              value={regImage}
+                              onChange={(e) => setRegImage(e.target.value)}
+                            />
+                            <label className="px-3.5 py-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
+                              Upload
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => readImageFile(e.target.files?.[0], setRegImage)}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="pf-btn pf-btn-navy"
+                        onClick={() => {
+                          if (!regName.trim()) return
+                          const item: RegistryItem = {
+                            id: `reg_${Date.now()}`,
+                            name: regName.trim(),
+                            price: Number(regPrice) || 0,
+                            note: regNote.trim() || "Gift",
+                            imageUrl: regImage.trim() || "/partyhub-discovery.png",
+                          }
+                          updateCurrentEvent((e) => ({
+                            ...e,
+                            registry: [...(e.registry ?? []), item],
+                          }))
+                          setRegName("")
+                          setRegPrice("")
+                          setRegNote("")
+                          setRegImage("")
+                          triggerToast("Added to gift registry")
+                        }}
+                      >
+                        <Plus size={15} /> Add Gift Item
+                      </button>
+                    </div>
+
+                    {(currentEvent.registry ?? []).length === 0 ? (
+                      <p className="text-xs text-[#475467]">
+                        No registry items yet. Add gifts with photos so guests can contribute toward them or send a custom gift to your account.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(currentEvent.registry ?? []).map((item) => {
+                          const itemContribs = (currentEvent.giftContributions ?? []).filter(
+                            (c) => c.itemId === item.id
+                          )
+                          const giftedTotal = itemContribs.reduce((s, c) => s + (Number(c.amount) || 0), 0)
+                          const pct =
+                            item.price > 0 ? Math.min(100, Math.round((giftedTotal / item.price) * 100)) : 0
+                          return (
+                            <div
+                              key={item.id}
+                              className="p-3 rounded-xl bg-[#fdf4e8] border border-[#161616] space-y-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <img
+                                    src={item.imageUrl || "/partyhub-discovery.png"}
+                                    alt={item.name}
+                                    className="w-14 h-14 rounded-xl object-cover border border-[#161616] shrink-0 bg-white"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-sm text-[#161616] truncate">{item.name}</div>
+                                    <div className="text-xs text-[#475467] tabular-nums">
+                                      Goal: {item.price > 0 ? money(item.price) : "Any amount"} · {item.note}
+                                    </div>
+                                    <div className="text-[11px] font-bold text-[#b8357c] tabular-nums mt-0.5">
+                                      Gifted: {money(giftedTotal)} ({itemContribs.length}{" "}
+                                      {itemContribs.length === 1 ? "gift" : "gifts"})
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    aria-label="Remove registry item"
+                                    onClick={() => {
+                                      updateCurrentEvent((e) => ({
+                                        ...e,
+                                        registry: (e.registry ?? []).filter((r) => r.id !== item.id),
+                                      }))
+                                      triggerToast("Gift removed from registry")
+                                    }}
+                                    className="p-1.5 rounded-lg text-[#475467] hover:text-[#D92D20] cursor-pointer"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                              {item.price > 0 ? (
+                                <div className="w-full h-2 rounded-full bg-white border border-[#161616]/20 overflow-hidden">
+                                  <div
+                                    className="h-full bg-[#e0559f]"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    {/* Record Offline / Received Gift & Contributions Log */}
+                    <div className="pt-4 border-t border-[#E4E7EC] space-y-3">
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616]">
+                        Record a Received Gift / Transfer
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        <input
+                          className="pf-input mb-0"
+                          placeholder="Giver name (e.g. Uncle Tunde)"
+                          value={hostGiftGiver}
+                          onChange={(e) => setHostGiftGiver(e.target.value)}
+                        />
+                        <input
+                          type="number"
+                          className="pf-input mb-0"
+                          placeholder={`Amount (${currencySymbol})`}
+                          value={hostGiftAmount}
+                          onChange={(e) => setHostGiftAmount(e.target.value)}
+                        />
+                        <select
+                          className="pf-input mb-0"
+                          value={hostGiftItemId}
+                          onChange={(e) => setHostGiftItemId(e.target.value)}
+                        >
+                          <option value="custom">Custom Cash / Direct Gift</option>
+                          {(currentEvent.registry ?? []).map((item) => (
+                            <option key={item.id} value={item.id}>
+                              Toward: {item.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="pf-input mb-0"
+                          value={hostGiftMethod}
+                          onChange={(e) => setHostGiftMethod(e.target.value)}
+                        >
+                          <option value="Bank Transfer">Bank Transfer</option>
+                          <option value="Mobile Money">Mobile Money</option>
+                          <option value="Cash">Cash</option>
+                          <option value="Physical Gift">Physical Gift</option>
+                        </select>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          className="pf-input mb-0 flex-1"
+                          placeholder="Optional note or wish..."
+                          value={hostGiftMessage}
+                          onChange={(e) => setHostGiftMessage(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="pf-action-dark shrink-0"
+                          onClick={() => {
+                            const amt = Number(hostGiftAmount) || 0
+                            if (!hostGiftGiver.trim() || amt <= 0) {
+                              triggerToast("Enter giver name and amount")
+                              return
+                            }
+                            const matched = (currentEvent.registry ?? []).find(
+                              (r) => r.id === hostGiftItemId
+                            )
+                            const entry: GiftContribution = {
+                              id: `gift_${Date.now()}`,
+                              itemId: matched?.id,
+                              itemName: matched ? matched.name : "Custom Cash Gift",
+                              giverName: hostGiftGiver.trim(),
+                              amount: amt,
+                              message: hostGiftMessage.trim() || undefined,
+                              method: hostGiftMethod,
+                              date: isoDate(new Date()),
+                            }
+                            updateCurrentEvent((ev) => ({
+                              ...ev,
+                              giftContributions: [entry, ...(ev.giftContributions ?? [])],
+                            }))
+                            setHostGiftGiver("")
+                            setHostGiftAmount("")
+                            setHostGiftMessage("")
+                            triggerToast("Gift recorded")
+                          }}
+                        >
+                          Log Gift
+                        </button>
+                      </div>
+
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616] pt-2">
+                        Gifts &amp; Contributions Received ({(currentEvent.giftContributions ?? []).length})
+                      </div>
+                      {(currentEvent.giftContributions ?? []).length === 0 ? (
+                        <p className="text-xs text-[#475467]">
+                          When guests send gifts from your event website or you log one above, their gifts and messages appear here.
+                        </p>
+                      ) : (
+                        <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                          {(currentEvent.giftContributions ?? []).map((c) => (
+                            <div
+                              key={c.id}
+                              className="p-2.5 rounded-xl bg-white border border-[#161616]/20 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-[#161616]">
+                                  {c.giverName} <span className="text-[#475467] font-normal">gifted</span>{" "}
+                                  {c.itemName}
+                                </div>
+                                {c.message ? (
+                                  <div className="text-[11px] text-[#475467] italic truncate">
+                                    “{c.message}”
+                                  </div>
+                                ) : null}
+                                <div className="text-[10px] text-[#475467]">
+                                  {c.method} · {c.date}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="pf-chip pf-chip-pink tabular-nums">{money(c.amount)}</span>
+                                <button
+                                  type="button"
+                                  aria-label="Remove contribution"
+                                  onClick={() => {
+                                    updateCurrentEvent((ev) => ({
+                                      ...ev,
+                                      giftContributions: (ev.giftContributions ?? []).filter(
+                                        (item) => item.id !== c.id
+                                      ),
+                                    }))
+                                    triggerToast("Gift entry removed")
+                                  }}
+                                  className="p-1 rounded text-[#475467] hover:text-[#D92D20] cursor-pointer"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  ) : null}
+
+                  {guestsSubTab === "souvenirs" ? (
+                  <div className="pf-card bg-[#fdf4e8] pf-fade-in space-y-3">
+                    <div>
+                      <div className="flex items-center gap-2 font-extrabold text-[#161616]">
+                        <Sparkles size={18} className="text-[#e0559f]" />
+                        <span>Event Souvenirs &amp; Party Favors (For Your Guests)</span>
+                      </div>
+                      <p className="text-xs text-[#475467] mt-0.5">
+                        Plan takeaway favors and thank-you packs you will hand out to guests attending your event.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="pf-label">Unit Cost per Favor ({currencySymbol})</label>
+                      <input
+                        type="number"
+                        className="pf-input mb-0"
+                        value={currentEvent.souv.unit || ""}
+                        onChange={(ev) => {
+                          const val = Number(ev.target.value) || 0
+                          updateCurrentEvent((e) => ({ ...e, souv: { ...e.souv, unit: val } }))
+                        }}
+                      />
+                    </div>
                     <div className="text-xs text-[#475467] mb-3 tabular-nums">
                       Quantity for {currentEvent.guests} guests: <b>{currentEvent.guests} pcs</b> · Total:{" "}
-                      <b className="text-[#17243A]">{money(currentEvent.guests * currentEvent.souv.unit)}</b>
+                      <b className="text-[#161616]">{money(currentEvent.guests * currentEvent.souv.unit)}</b>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -2080,7 +3056,7 @@ export default function PlanforiWebApp() {
                             souv: { ...e.souv, state: cycle[e.souv.state] },
                           }))
                         }}
-                        className="pf-chip pf-chip-orange cursor-pointer"
+                        className="pf-chip pf-chip-pink cursor-pointer"
                       >
                         Status: {currentEvent.souv.state}
                       </button>
@@ -2096,13 +3072,755 @@ export default function PlanforiWebApp() {
                             triggerToast("Added to Souvenirs budget")
                           }
                         }}
-                        className="px-3 py-1 rounded-lg bg-[#17243A] text-white text-xs font-semibold cursor-pointer"
+                        className="pf-action-dark"
                       >
                         Log to Budget
                       </button>
                     </div>
                   </div>
+                  ) : null}
                 </div>
+              ) : null}
+
+              {/* CUSTOM EVENT WEBSITE TAB */}
+              {state.tab === "website" ? (
+                (() => {
+                  const theme = EVENT_WEBSITE_THEMES[currentEvent.cat] ?? EVENT_WEBSITE_THEMES.Wedding
+                  const fallbackSlug =
+                    currentEvent.name
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-|-$/g, "") || `event-${currentEvent.id}`
+                  const site: EventWebsiteConfig = {
+                    subdomain: currentEvent.website?.subdomain || fallbackSlug,
+                    coupleNames: currentEvent.website?.coupleNames || currentEvent.name,
+                    headline: currentEvent.website?.headline || theme.defaultHeadline,
+                    welcomeMessage: currentEvent.website?.welcomeMessage || theme.defaultMessage,
+                    dressCode: currentEvent.website?.dressCode || theme.defaultDressCode,
+                    venueAddress: currentEvent.website?.venueAddress || currentEvent.loc,
+                    heroImageUrl: currentEvent.website?.heroImageUrl || "/celebration-editorial.png",
+                    storyTitle: currentEvent.website?.storyTitle || "Our Love Story",
+                    storyText:
+                      currentEvent.website?.storyText ||
+                      "From our very first conversation to this unforgettable day, we cannot wait to celebrate surrounded by family and friends.",
+                    storyImageUrl: currentEvent.website?.storyImageUrl || "/partyhub-matching.png",
+                    galleryUrls: currentEvent.website?.galleryUrls || ["/celebration-editorial.png"],
+                    primaryColor: currentEvent.website?.primaryColor || theme.bg,
+                    accentColor: currentEvent.website?.accentColor || theme.accent,
+                    surfaceColor: currentEvent.website?.surfaceColor || "#fdf4e8",
+                    schedule: currentEvent.website?.schedule || theme.schedule,
+                    showStory: currentEvent.website?.showStory ?? true,
+                    showGallery: currentEvent.website?.showGallery ?? true,
+                    showRsvp: currentEvent.website?.showRsvp ?? true,
+                    showRegistry: currentEvent.website?.showRegistry ?? true,
+                  }
+                  const cleanSlug =
+                    site.subdomain
+                      .toLowerCase()
+                      .replace(/[^a-z0-9-]+/g, "-")
+                      .replace(/^-|-$/g, "") || fallbackSlug
+                  const subdomainUrl = `https://${cleanSlug}.planfori.com`
+                  const localLivePath = `/e/${cleanSlug}`
+
+                  const patchSite = (patch: Partial<EventWebsiteConfig>) => {
+                    updateCurrentEvent((ev) => ({
+                      ...ev,
+                      website: { ...site, ...patch },
+                    }))
+                  }
+
+                  return (
+                    <div className="grid lg:grid-cols-12 gap-6 max-w-6xl mx-auto items-start">
+                      {/* Customizer Panel */}
+                      <div className="lg:col-span-5 pf-card space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h2 className="text-lg font-extrabold text-[#161616]">Website Builder</h2>
+                            <p className="text-xs text-[#475467]">Customize your public site &amp; live preview</p>
+                          </div>
+                          <span className="pf-chip pf-chip-pink">{currentEvent.cat}</span>
+                        </div>
+
+                        {/* Segmented Builder Tabs */}
+                        <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[#fdf4e8] border border-[#161616]">
+                          {(
+                            [
+                              ["basics", "Basics & URL"],
+                              ["story", "Story & Theme"],
+                              ["gallery", "Gallery & QR"],
+                              ["sections", "Sections"],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => setWebsiteEditorTab(key)}
+                              className={`flex-1 min-w-[90px] py-2 px-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
+                                websiteEditorTab === key
+                                  ? "bg-[#161616] text-[#ffadd9] shadow-sm"
+                                  : "text-[#161616] hover:bg-white/70"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {websiteEditorTab === "basics" ? (
+                          <div className="space-y-3.5 pf-fade-in">
+                            {/* Subdomain URL */}
+                            <div>
+                              <label className="pf-label">Custom Subdomain URL</label>
+                              <div className="flex items-center rounded-xl border-[1.5px] border-[#cbd2df] bg-white overflow-hidden focus-within:border-[#161616] focus-within:shadow-[0_0_0_3.5px_rgba(255,173,217,0.55)]">
+                                <input
+                                  className="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-semibold text-[#161616] bg-transparent outline-none"
+                                  value={site.subdomain}
+                                  onChange={(e) => patchSite({ subdomain: e.target.value })}
+                                  placeholder="tola-and-femi"
+                                />
+                                <span className="px-3 py-2.5 bg-[#fdf4e8] border-l border-[#cbd2df] text-xs font-extrabold text-[#475467] shrink-0">
+                                  .planfori.com
+                                </span>
+                              </div>
+                              <div className="mt-2 p-2.5 rounded-xl bg-[#fdf4e8] border border-[#161616] flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#161616] truncate">{subdomainUrl}</span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (navigator.clipboard) navigator.clipboard.writeText(subdomainUrl).catch(() => {})
+                                      triggerToast("Subdomain URL copied")
+                                    }}
+                                    className="pf-action-dark inline-flex items-center gap-1"
+                                  >
+                                    <Copy size={12} /> Copy
+                                  </button>
+                                  <a
+                                    href={localLivePath}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="pf-action-pink inline-flex items-center gap-1"
+                                  >
+                                    <ExternalLink size={12} /> Open Live
+                                  </a>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="pf-label">Couple / Host Title</label>
+                              <input
+                                className="pf-input mb-0"
+                                value={site.coupleNames}
+                                onChange={(e) => patchSite({ coupleNames: e.target.value })}
+                                placeholder="e.g. Tola & Femi"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="pf-label">Hero Cover Photo</label>
+                              <div className="flex gap-2 items-center">
+                                {site.heroImageUrl ? (
+                                  <img
+                                    src={site.heroImageUrl}
+                                    alt="Hero preview"
+                                    className="w-11 h-11 rounded-xl object-cover border border-[#161616] shrink-0"
+                                  />
+                                ) : null}
+                                <input
+                                  className="pf-input mb-0 flex-1"
+                                  value={site.heroImageUrl}
+                                  onChange={(e) => patchSite({ heroImageUrl: e.target.value })}
+                                  placeholder="Paste image URL or upload..."
+                                />
+                                <label className="px-3.5 py-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
+                                  Upload
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) =>
+                                      readImageFile(e.target.files?.[0], (url) => patchSite({ heroImageUrl: url }))
+                                    }
+                                  />
+                                </label>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="pf-label">Headline</label>
+                              <input
+                                className="pf-input mb-0"
+                                value={site.headline}
+                                onChange={(e) => patchSite({ headline: e.target.value })}
+                                placeholder="Join Us as We Say I Do"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="pf-label">Welcome Message</label>
+                              <textarea
+                                className="pf-input mb-0"
+                                value={site.welcomeMessage}
+                                onChange={(e) => patchSite({ welcomeMessage: e.target.value })}
+                                placeholder="Warm welcome note for your guests..."
+                              />
+                            </div>
+
+                            <div className="grid sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="pf-label">Venue Address</label>
+                                <input
+                                  className="pf-input mb-0"
+                                  value={site.venueAddress}
+                                  onChange={(e) => patchSite({ venueAddress: e.target.value })}
+                                />
+                              </div>
+                              <div>
+                                <label className="pf-label">Dress Code</label>
+                                <input
+                                  className="pf-input mb-0"
+                                  value={site.dressCode}
+                                  onChange={(e) => patchSite({ dressCode: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {websiteEditorTab === "story" ? (
+                          <div className="space-y-4 pf-fade-in">
+                            {/* Colors */}
+                            <div>
+                              <label className="pf-label">Theme Palette Presets</label>
+                              <div className="flex flex-wrap gap-1.5 mb-3">
+                                {[
+                                  ["Rose & Ink", "#161616", "#ffadd9", "#fdf4e8"],
+                                  ["Gold & Plum", "#3b152a", "#e9c27b", "#fdf4e8"],
+                                  ["Emerald", "#17243A", "#36A875", "#f4fbf7"],
+                                  ["Sunset", "#1f2937", "#ff9600", "#fff8f0"],
+                                ].map(([label, p, a, s]) => (
+                                  <button
+                                    key={label}
+                                    type="button"
+                                    onClick={() => patchSite({ primaryColor: p, accentColor: a, surfaceColor: s })}
+                                    className="px-3 py-1.5 rounded-full border border-[#161616] bg-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 hover:bg-[#fdf4e8]"
+                                  >
+                                    <span className="w-3 h-3 rounded-full" style={{ background: p }} />
+                                    <span className="w-3 h-3 rounded-full" style={{ background: a }} />
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-3 gap-2.5">
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Primary
+                                  <input
+                                    type="color"
+                                    value={site.primaryColor}
+                                    onChange={(e) => patchSite({ primaryColor: e.target.value })}
+                                    className="w-full h-10 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Accent
+                                  <input
+                                    type="color"
+                                    value={site.accentColor}
+                                    onChange={(e) => patchSite({ accentColor: e.target.value })}
+                                    className="w-full h-10 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Surface
+                                  <input
+                                    type="color"
+                                    value={site.surfaceColor}
+                                    onChange={(e) => patchSite({ surfaceColor: e.target.value })}
+                                    className="w-full h-10 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                              </div>
+                            </div>
+
+                            {/* Love Story / Event Story */}
+                            <div className="space-y-3 pt-2 border-t border-[#E4E7EC]">
+                              <div>
+                                <label className="pf-label">Story Section Title</label>
+                                <input
+                                  className="pf-input mb-0"
+                                  value={site.storyTitle}
+                                  onChange={(e) => patchSite({ storyTitle: e.target.value })}
+                                />
+                              </div>
+                              <div>
+                                <label className="pf-label">Love Story / Event Story</label>
+                                <textarea
+                                  className="pf-input mb-0"
+                                  value={site.storyText}
+                                  onChange={(e) => patchSite({ storyText: e.target.value })}
+                                />
+                              </div>
+                              <div>
+                                <label className="pf-label">Story Photo</label>
+                                <div className="flex gap-2 items-center">
+                                  {site.storyImageUrl ? (
+                                    <img
+                                      src={site.storyImageUrl}
+                                      alt="Story preview"
+                                      className="w-11 h-11 rounded-xl object-cover border border-[#161616] shrink-0"
+                                    />
+                                  ) : null}
+                                  <input
+                                    className="pf-input mb-0 flex-1"
+                                    value={site.storyImageUrl}
+                                    onChange={(e) => patchSite({ storyImageUrl: e.target.value })}
+                                    placeholder="Story photo URL..."
+                                  />
+                                  <label className="px-3.5 py-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
+                                    Upload
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) =>
+                                        readImageFile(e.target.files?.[0], (url) => patchSite({ storyImageUrl: url }))
+                                      }
+                                    />
+                                  </label>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {websiteEditorTab === "gallery" ? (
+                          <div className="space-y-4 pf-fade-in">
+                            <QrCodeCard
+                              eventName={currentEvent.name}
+                              coupleNames={site.coupleNames}
+                              eventDate={formatDate(currentEvent.date)}
+                              subdomainUrl={subdomainUrl}
+                              localPath={localLivePath}
+                              accentColor={site.accentColor}
+                              onToast={triggerToast}
+                            />
+
+                            <div>
+                              <label className="pf-label">
+                                Digital Gallery Photos ({site.galleryUrls.length + (currentEvent.galleryPhotos ?? []).length})
+                              </label>
+                              <div className="flex gap-2 items-center mb-2.5">
+                                <input
+                                  className="pf-input mb-0 flex-1"
+                                  value={newGalleryUrl}
+                                  onChange={(e) => setNewGalleryUrl(e.target.value)}
+                                  placeholder="Add photo URL..."
+                                />
+                                <button
+                                  type="button"
+                                  className="pf-action-dark shrink-0"
+                                  onClick={() => {
+                                    if (!newGalleryUrl.trim()) return
+                                    patchSite({ galleryUrls: [...site.galleryUrls, newGalleryUrl.trim()] })
+                                    setNewGalleryUrl("")
+                                  }}
+                                >
+                                  Add
+                                </button>
+                                <label className="px-3.5 py-2.5 rounded-full border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
+                                  Upload
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) =>
+                                      readImageFile(e.target.files?.[0], (url) =>
+                                        updateCurrentEvent((ev) => ({
+                                          ...ev,
+                                          galleryPhotos: [
+                                            ...(ev.galleryPhotos ?? []),
+                                            {
+                                              id: `gal_${Date.now()}`,
+                                              url,
+                                              uploadedBy: site.coupleNames || "Host",
+                                              caption: "Host upload",
+                                              date: isoDate(new Date()),
+                                            },
+                                          ],
+                                        }))
+                                      )
+                                    }
+                                  />
+                                </label>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {site.galleryUrls.map((url, idx) => (
+                                  <div key={`preset_${idx}`} className="relative">
+                                    <img
+                                      src={url}
+                                      alt={`Gallery ${idx + 1}`}
+                                      className="w-14 h-14 rounded-xl object-cover border border-[#161616]"
+                                    />
+                                    <button
+                                      type="button"
+                                      aria-label="Remove photo"
+                                      onClick={() =>
+                                        patchSite({
+                                          galleryUrls: site.galleryUrls.filter((_, i) => i !== idx),
+                                        })
+                                      }
+                                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#161616] text-white text-[10px] flex items-center justify-center cursor-pointer"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                                {(currentEvent.galleryPhotos ?? []).map((photo) => (
+                                  <div key={photo.id} className="relative" title={`Uploaded by ${photo.uploadedBy}`}>
+                                    <img
+                                      src={photo.url}
+                                      alt={photo.caption || photo.uploadedBy}
+                                      className="w-14 h-14 rounded-xl object-cover border-2 border-[#e0559f]"
+                                    />
+                                    <button
+                                      type="button"
+                                      aria-label="Remove guest photo"
+                                      onClick={() =>
+                                        updateCurrentEvent((ev) => ({
+                                          ...ev,
+                                          galleryPhotos: (ev.galleryPhotos ?? []).filter((p) => p.id !== photo.id),
+                                        }))
+                                      }
+                                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#161616] text-white text-[10px] flex items-center justify-center cursor-pointer"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {websiteEditorTab === "sections" ? (
+                          <div className="space-y-2.5 pf-fade-in">
+                            <p className="text-xs text-[#475467]">
+                              Choose which sections appear on your live event website.
+                            </p>
+                            {(
+                              [
+                                ["showStory", "Love Story / Event Story", "Share your journey and story photo"],
+                                ["showGallery", "Digital Occasion Gallery", "Let guests view & upload live occasion photos"],
+                                ["showRsvp", "Guest RSVP Form", "Collect attendance confirmations online"],
+                                ["showRegistry", "Gift Registry & Account Details", "Receive gifts & direct transfers from guests"],
+                              ] as const
+                            ).map(([key, label, desc]) => (
+                              <label
+                                key={key}
+                                className="flex items-start justify-between gap-3 p-3 rounded-xl border border-[#161616] bg-[#fdf4e8] cursor-pointer"
+                              >
+                                <div>
+                                  <div className="text-xs font-extrabold text-[#161616]">{label}</div>
+                                  <div className="text-[11px] text-[#475467]">{desc}</div>
+                                </div>
+                                <input
+                                  type="checkbox"
+                                  className="mt-0.5 w-4 h-4 accent-[#e0559f]"
+                                  checked={site[key]}
+                                  onChange={(e) => patchSite({ [key]: e.target.checked })}
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {/* Live Interactive Guest Website Preview */}
+                      <div className="lg:col-span-7 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#161616] text-white border border-[#161616]">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#ffadd9] shrink-0" />
+                            <span className="text-xs font-bold truncate">{subdomainUrl}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDevice("desktop")}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                previewDevice === "desktop" ? "bg-[#ffadd9] text-[#161616]" : "text-white/80"
+                              }`}
+                            >
+                              Desktop
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDevice("mobile")}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                previewDevice === "mobile" ? "bg-[#ffadd9] text-[#161616]" : "text-white/80"
+                              }`}
+                            >
+                              Mobile
+                            </button>
+                            <a
+                              href={localLivePath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 rounded-full bg-white text-[#161616] text-[11px] font-extrabold inline-flex items-center gap-1"
+                            >
+                              <ExternalLink size={11} /> Live
+                            </a>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`mx-auto transition-all duration-300 rounded-2xl overflow-hidden border-2 border-[#161616] bg-white shadow-[8px_8px_0_#161616] ${
+                            previewDevice === "mobile" ? "max-w-[390px]" : "w-full"
+                          }`}
+                        >
+                        <div
+                          className="relative p-8 sm:p-10 text-center overflow-hidden"
+                          style={{ background: site.primaryColor, color: "#ffffff" }}
+                        >
+                          {site.heroImageUrl ? (
+                            <img
+                              src={site.heroImageUrl}
+                              alt={site.coupleNames}
+                              className="absolute inset-0 w-full h-full object-cover opacity-30"
+                            />
+                          ) : null}
+                          <div className="relative z-10">
+                            <span
+                              className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider mb-3"
+                              style={{ background: site.accentColor, color: "#161616" }}
+                            >
+                              {theme.badge}
+                            </span>
+                            <h2 className="pf-disp-title text-3xl sm:text-5xl text-white">
+                              {site.coupleNames}
+                            </h2>
+                            <p
+                              className="pf-script-accent text-2xl sm:text-4xl mt-1"
+                              style={{ color: site.accentColor }}
+                            >
+                              {site.headline}
+                            </p>
+                            <p className="text-xs sm:text-sm opacity-90 max-w-md mx-auto mt-3">
+                              {site.welcomeMessage}
+                            </p>
+                            <div className="flex flex-wrap justify-center gap-2.5 mt-5 text-xs font-bold">
+                              <span className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-sm">
+                                {formatDate(currentEvent.date)}
+                              </span>
+                              <span className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-sm">
+                                {site.venueAddress}
+                              </span>
+                              <span className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-sm">
+                                Dress Code: {site.dressCode}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-6 space-y-5" style={{ background: site.surfaceColor }}>
+                          {site.showStory ? (
+                            <div className="p-4 rounded-2xl bg-white border border-[#161616] grid sm:grid-cols-3 gap-4 items-center">
+                              {site.storyImageUrl ? (
+                                <img
+                                  src={site.storyImageUrl}
+                                  alt={site.storyTitle}
+                                  className="w-full h-32 rounded-xl object-cover border border-[#161616]"
+                                />
+                              ) : null}
+                              <div className={site.storyImageUrl ? "sm:col-span-2" : "sm:col-span-3"}>
+                                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616]">
+                                  {site.storyTitle}
+                                </h3>
+                                <p className="text-xs text-[#475467] mt-1.5 leading-relaxed">
+                                  {site.storyText}
+                                </p>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {site.showGallery && (site.galleryUrls.length > 0 || (currentEvent.galleryPhotos ?? []).length > 0) ? (
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616] flex items-center gap-1.5">
+                                  <Camera size={14} className="text-[#e0559f]" />
+                                  Digital Occasion Gallery
+                                </h3>
+                                <span className="text-[11px] font-bold text-[#475467]">
+                                  QR-ready live album
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-3 gap-2.5">
+                                {site.galleryUrls.map((url, idx) => (
+                                  <img
+                                    key={`g_${idx}`}
+                                    src={url}
+                                    alt={`Moment ${idx + 1}`}
+                                    className="w-full h-24 rounded-xl object-cover border border-[#161616]"
+                                  />
+                                ))}
+                                {(currentEvent.galleryPhotos ?? []).map((photo) => (
+                                  <div key={photo.id} className="relative rounded-xl overflow-hidden border border-[#161616]">
+                                    <img
+                                      src={photo.url}
+                                      alt={photo.caption || photo.uploadedBy}
+                                      className="w-full h-24 object-cover"
+                                    />
+                                    <div className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[10px] px-2 py-0.5 truncate">
+                                      By {photo.uploadedBy}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          <div>
+                            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616] mb-2">
+                              Event Schedule
+                            </h3>
+                            <div className="grid sm:grid-cols-3 gap-2.5">
+                              {site.schedule.map(([time, title]) => (
+                                <div key={title} className="p-3 rounded-xl bg-white border border-[#161616]">
+                                  <div className="text-[11px] font-extrabold" style={{ color: "#b8357c" }}>
+                                    {time}
+                                  </div>
+                                  <div className="text-xs font-bold text-[#161616] mt-0.5">{title}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {site.showRsvp ? (
+                            <div className="p-4 rounded-xl bg-white border border-[#161616]">
+                              <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616] mb-2">
+                                Confirm Your Attendance (Live RSVP)
+                              </h3>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  className="pf-input mb-0 flex-1"
+                                  placeholder="Your full name..."
+                                  value={rsvpTestName}
+                                  onChange={(e) => setRsvpTestName(e.target.value)}
+                                />
+                                <select
+                                  className="pf-input mb-0 sm:w-36"
+                                  value={rsvpTestStatus}
+                                  onChange={(e) => setRsvpTestStatus(e.target.value as Rsvp)}
+                                >
+                                  <option value="Yes">Attending</option>
+                                  <option value="No">Cannot Attend</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  className="pf-action-dark shrink-0"
+                                  onClick={() => {
+                                    if (!rsvpTestName.trim()) return
+                                    updateCurrentEvent((e) => ({
+                                      ...e,
+                                      gl: [
+                                        ...e.gl,
+                                        {
+                                          n: rsvpTestName.trim(),
+                                          g: "Website RSVP",
+                                          r: rsvpTestStatus,
+                                          invited: true,
+                                        },
+                                      ],
+                                    }))
+                                    setRsvpTestName("")
+                                    triggerToast("Guest RSVP recorded from website")
+                                  }}
+                                >
+                                  Submit RSVP
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {site.showRegistry ? (
+                            <div className="p-4 rounded-xl bg-white border border-[#161616] space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616]">
+                                  Gift the Couple / Host
+                                </h3>
+                                <a
+                                  href={localLivePath}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-bold text-[#b8357c] underline"
+                                >
+                                  Open guest gifting page
+                                </a>
+                              </div>
+                              {currentEvent.giftAccount?.accountNumber ? (
+                                <div className="p-3 rounded-xl bg-[#fdf4e8] border border-[#161616] text-xs">
+                                  <div className="font-extrabold text-[#161616]">
+                                    Send directly to: {currentEvent.giftAccount.bankName} ·{" "}
+                                    {currentEvent.giftAccount.accountNumber}
+                                  </div>
+                                  <div className="text-[#475467]">
+                                    {currentEvent.giftAccount.accountName}
+                                    {currentEvent.giftAccount.paymentNote
+                                      ? ` — ${currentEvent.giftAccount.paymentNote}`
+                                      : ""}
+                                  </div>
+                                </div>
+                              ) : null}
+                              {(currentEvent.registry ?? []).length === 0 ? (
+                                <p className="text-xs text-[#475467]">
+                                  Add gifts in the Guests &amp; Registry tab to display them here. Guests can also send custom cash or gift contributions.
+                                </p>
+                              ) : (
+                                <div className="grid sm:grid-cols-2 gap-2.5">
+                                  {(currentEvent.registry ?? []).map((item) => {
+                                    const gifted = (currentEvent.giftContributions ?? [])
+                                      .filter((c) => c.itemId === item.id)
+                                      .reduce((s, c) => s + (Number(c.amount) || 0), 0)
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className="p-3 rounded-xl border border-[#161616] flex items-center justify-between gap-2.5"
+                                        style={{ background: site.surfaceColor }}
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <img
+                                            src={item.imageUrl || "/partyhub-discovery.png"}
+                                            alt={item.name}
+                                            className="w-11 h-11 rounded-lg object-cover border border-[#161616] shrink-0 bg-white"
+                                          />
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-bold text-[#161616] truncate">{item.name}</div>
+                                            <div className="text-[11px] text-[#475467] tabular-nums">
+                                              {money(gifted)} / {item.price > 0 ? money(item.price) : "Any"}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <a
+                                          href={`${localLivePath}#registry`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="pf-action-dark shrink-0"
+                                        >
+                                          Gift
+                                        </a>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                      </div>
+                    </div>
+                  )
+                })()
               ) : null}
             </div>
 
@@ -2115,6 +3833,7 @@ export default function PlanforiWebApp() {
                   ["vendors", "Vendors", Compass],
                   ["bookings", "Bookings", CreditCard],
                   ["guests", "Guests", Users],
+                  ["website", "Website", Globe],
                 ] as const
               ).map(([key, label, Icon]) => {
                 const active = state.tab === key
@@ -2140,7 +3859,7 @@ export default function PlanforiWebApp() {
           <div className="pf-modal-card" onClick={(e) => e.stopPropagation()}>
             {sheet.type === "client" ? (
               <>
-                <h3 className="text-lg font-extrabold text-[#17243A] mb-3">Add Client</h3>
+                <h3 className="text-lg font-extrabold text-[#161616] mb-3">Add Client</h3>
                 <label className="pf-label">Client Name</label>
                 <input className="pf-input" value={sheetInput1} onChange={(e) => setSheetInput1(e.target.value)} />
                 <label className="pf-label">Phone</label>
@@ -2165,7 +3884,7 @@ export default function PlanforiWebApp() {
 
             {sheet.type === "increaseBudget" ? (
               <>
-                <h3 className="text-lg font-extrabold text-[#17243A] mb-3">Increase Budget</h3>
+                <h3 className="text-lg font-extrabold text-[#161616] mb-3">Increase Budget</h3>
                 <label className="pf-label">Additional Amount ({currencySymbol})</label>
                 <input
                   type="number"
@@ -2192,7 +3911,7 @@ export default function PlanforiWebApp() {
 
             {sheet.type === "expense" ? (
               <>
-                <h3 className="text-lg font-extrabold text-[#17243A] mb-3">Log {sheet.cat} Expense</h3>
+                <h3 className="text-lg font-extrabold text-[#161616] mb-3">Log {sheet.cat} Expense</h3>
                 <label className="pf-label">Description</label>
                 <input className="pf-input" value={sheetInput1} onChange={(e) => setSheetInput1(e.target.value)} />
                 <label className="pf-label">Actual Amount ({currencySymbol})</label>
@@ -2224,7 +3943,7 @@ export default function PlanforiWebApp() {
 
             {sheet.type === "quote" ? (
               <>
-                <h3 className="text-lg font-extrabold text-[#17243A] mb-3">Vendor Quotation</h3>
+                <h3 className="text-lg font-extrabold text-[#161616] mb-3">Vendor Quotation</h3>
                 <label className="pf-label">Quoted Amount ({currencySymbol})</label>
                 <input
                   type="number"
@@ -2252,7 +3971,7 @@ export default function PlanforiWebApp() {
 
             {sheet.type === "payment" ? (
               <>
-                <h3 className="text-lg font-extrabold text-[#17243A] mb-3">Record Payment</h3>
+                <h3 className="text-lg font-extrabold text-[#161616] mb-3">Record Payment</h3>
                 <label className="pf-label">Amount ({currencySymbol})</label>
                 <input
                   type="number"
