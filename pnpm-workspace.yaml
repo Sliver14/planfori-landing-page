@@ -1,5 +1,11 @@
 pmOnFail: ignore
 
+allowBuilds:
+  esbuild: true
+
+onlyBuiltDependencies:
+  - esbuild
+
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
