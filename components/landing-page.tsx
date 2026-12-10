@@ -45,26 +45,29 @@ type BudgetType = keyof typeof BUDGET_SPLITS
 
 const FAQS = [
   [
-    "Can I use Planfori right now?",
-    "Yes—try the live web app now. Mobile apps for Google Play and the Apple App Store are in early access.",
+    "How does the 14-day free trial work?",
+    "Start any plan free for 14 days with full access. Cancel anytime before day 14 and you won’t be charged.",
   ],
   [
-    "Does each event get its own website?",
-    "Yes. Customize your story, colors, photos, and schedule on a shareable name.planfori.com link.",
+    "What comes with my custom event website?",
+    "Every event gets a shareable name.planfori.com site with a live countdown, your story, schedule, RSVPs, and gift registry.",
   ],
   [
-    "How do Gift Registry and Souvenirs work?",
-    "Guests use your Gift Registry to send cash or wishlist gifts to your account. Souvenirs track favors you give out.",
+    "How are Gift Registry and Souvenirs different?",
+    "Gift Registry lets guests send cash or wishlist gifts to your account. Souvenirs tracks the party favors you give to guests.",
   ],
   [
-    "What is the QR Digital Gallery?",
-    "Print your event's QR card for tables so guests scan and upload photos live during the occasion.",
+    "How does the dedicated QR Digital Gallery work?",
+    "Print your occasion QR card for tables. Guests scan it to open your dedicated gallery, snap photos, and view every moment live.",
   ],
   [
-    "Do I have to use the automatic budget?",
-    "No. Budgets adapt by event type, and you can edit every category or build your own split anytime.",
+    "Which currencies and payment methods work?",
+    "Planfori auto-detects your region and currency during sign-up, and supports cards, bank transfers, and mobile money via Paystack.",
   ],
-  ["Which countries come first?", "Nigeria and Ghana, with wider expansion planned next."],
+  [
+    "Can I plan multiple events or client weddings?",
+    "Yes. Manage several personal events from one account, or switch to Pro Planner mode to keep each client separate.",
+  ],
 ]
 
 function PolaroidCheers({ caption, className = "" }: { caption: string; className?: string }) {
@@ -155,8 +158,7 @@ export default function LandingPage() {
   const [country, setCountry] = useState("Nigeria")
   const [eventType, setEventType] = useState("")
   const [selectedPlan, setSelectedPlan] = useState("starter")
-  const [priceIntent, setPriceIntent] = useState("yes")
-  const [updatesOptIn, setUpdatesOptIn] = useState(true)
+  const [requestDetails, setRequestDetails] = useState("")
   const [formStatus, setFormStatus] = useState<"idle" | "sending" | "success" | "error">("idle")
   const [formMessage, setFormMessage] = useState("")
   const [showFloatingDock, setShowFloatingDock] = useState(false)
@@ -199,19 +201,6 @@ export default function LandingPage() {
     })
   }, [budgetType, numericBudget])
 
-  const selectPackage = (planName: string) => {
-    const lower = planName.toLowerCase()
-    if (lower === "starter" || lower === "premium" || lower === "concierge") {
-      setSelectedPlan(lower)
-    } else if (planName === "Professional planner") {
-      setAudience("planner")
-      setEventType("Client events (Professional planner)")
-    } else if (planName === "Vendor") {
-      setAudience("planner")
-      setEventType("Vendor / Business")
-    }
-  }
-
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setFormStatus("sending")
@@ -225,18 +214,19 @@ export default function LandingPage() {
           email,
           audience,
           country,
-          event_type: eventType || "Wedding / Traditional wedding",
+          event_type: `${eventType || "Custom event request"}${requestDetails.trim() ? ` — ${requestDetails.trim()}` : ""}`.slice(0, 120),
           package_interest: selectedPlan,
-          price_intent: priceIntent,
-          updates_opt_in: updatesOptIn ? "true" : "false",
+          price_intent: "yes",
+          updates_opt_in: "true",
           website: "",
         }),
       })
       if (!res.ok) throw new Error("Failed")
       setFormStatus("success")
-      setFormMessage("You're on the list. We'll be in touch.")
+      setFormMessage("Request received! Our planning team will reach out shortly.")
       setName("")
       setEmail("")
+      setRequestDetails("")
     } catch {
       setFormStatus("error")
       setFormMessage("That didn't go through. Please check your details and try again.")
@@ -279,12 +269,12 @@ export default function LandingPage() {
             <a href="#faq" onClick={() => setMenuOpen(false)}>
               FAQs
             </a>
-            <Link href="/app" onClick={() => setMenuOpen(false)}>
-              Web App
-            </Link>
-            <a className="lp-btn" href="#join" onClick={() => setMenuOpen(false)}>
-              Get early access
+            <a href="#contact" onClick={() => setMenuOpen(false)}>
+              Contact
             </a>
+            <Link className="lp-btn" href="/app" onClick={() => setMenuOpen(false)}>
+              Get started
+            </Link>
           </div>
         </nav>
       </header>
@@ -365,12 +355,12 @@ export default function LandingPage() {
               </div>
 
               <div className="lp-hero-cta">
-                <a className="lp-btn pf-cta-float" href="#join">
-                  Plan my event
-                </a>
-                <Link className="lp-btn lp-btn-black" href="/app">
-                  Open Web App
+                <Link className="lp-btn pf-cta-float" href="/app">
+                  Get started free
                 </Link>
+                <a className="lp-btn lp-btn-black" href="#packages">
+                  See plans
+                </a>
               </div>
             </div>
           </div>
@@ -419,13 +409,13 @@ export default function LandingPage() {
             </div>
             <div>
               <h2 className="lp-h2">
-                Weddings. Birthdays. Big days. <em>Less stress.</em>
+                Big days. <em>Zero chaos.</em>
               </h2>
-              <p className="lp-sub">One home for everything that usually lives in chats, notebooks and spreadsheets</p>
+              <p className="lp-sub">Every budget, vendor, RSVP, gift, and photo—unified in one calm workspace.</p>
               <p>
-                Planfori gives every event its own workspace: tailored budget, tasks, vendors, bookings, guest RSVPs,
-                souvenirs, gift registry, and a custom event website with a printable QR gallery. Built first for{" "}
-                <b>Nigeria</b> and <b>Ghana</b>.
+                Stop juggling group chats and scattered spreadsheets. Planfori gives every celebration its own home:
+                tailored budgets, checklists, vendor payments, guest RSVPs, a gift registry, a live countdown website,
+                and a dedicated QR photo gallery.
               </p>
               <ul className="lp-checks">
                 <li>Weddings</li>
@@ -446,40 +436,36 @@ export default function LandingPage() {
         {/* FEATURES */}
         <section className="lp-section lp-dark" id="features">
           <div className="lp-wrap">
-            <p className="lp-script">what&apos;s inside</p>
+            <p className="lp-script">all-in-one</p>
             <h2 className="lp-h2">
-              From first idea to <em>event day</em>
+              Built for every <em>milestone</em>
             </h2>
             <div className="lp-grid">
               <article className="lp-feat">
-                <h3>Smart budgets</h3>
+                <h3>Tailored budgets</h3>
+                <p>Auto-splits matched to your event type. Adjust any line item and track real spend.</p>
+              </article>
+              <article className="lp-feat">
+                <h3>Custom website &amp; countdown</h3>
                 <p>
-                  Tailored splits for weddings, birthdays, or memorials. Edit any category and track real spend.
+                  Launch a live <b>name.planfori.com</b> page with a ticking countdown, story, and schedule.
                 </p>
               </article>
               <article className="lp-feat">
-                <h3>Custom event website</h3>
-                <p>
-                  Launch a personalized <b>name.planfori.com</b> page with your story, colors, schedule, and photos.
-                </p>
-              </article>
-              <article className="lp-feat">
-                <h3>RSVP &amp; souvenirs</h3>
-                <p>Send digital invites, track attendance, and plan takeaway favors for your guests.</p>
+                <h3>RSVPs &amp; souvenirs</h3>
+                <p>Send digital invites, track attendance, and budget takeaway favors for guests.</p>
               </article>
               <article className="lp-feat">
                 <h3>Gift registry</h3>
-                <p>
-                  Add wishlist items with photos and your payout details so guests can gift or contribute directly.
-                </p>
+                <p>Share wishlist items and payout details so guests gift or contribute via Paystack.</p>
               </article>
               <article className="lp-feat">
-                <h3>QR digital gallery</h3>
-                <p>Print a table QR code so guests scan and upload occasion photos live to one shared album.</p>
+                <h3>Dedicated QR gallery</h3>
+                <p>Print table QR cards so guests scan and upload photos live to a dedicated album.</p>
               </article>
               <article className="lp-feat">
-                <h3>Vendors &amp; bookings</h3>
-                <p>Compare quotes, log deposits and balances, and stay ahead of every checklist deadline.</p>
+                <h3>Vendors &amp; payments</h3>
+                <p>Compare quotes, log deposits, and never miss a vendor balance deadline.</p>
               </article>
             </div>
             <div className="lp-strip">
@@ -640,77 +626,91 @@ export default function LandingPage() {
         {/* PACKAGES */}
         <section className="lp-section lp-cream" id="packages">
           <div className="lp-wrap">
-            <p className="lp-script">pick your pace</p>
+            <p className="lp-script">14-day free trial on all plans</p>
             <h2 className="lp-h2">
-              Packages for <em>every event</em>
+              Simple pricing for <em>every event</em>
             </h2>
             <p className="lp-lead">
-              These are proposed packages and pricing is still being decided. Join early access and tell us what would be
-              worth paying for. Planfori&apos;s plan is to take no commission on your bookings.
+              Start any plan free for 14 days. Zero commission on vendor bookings—cancel anytime.
             </p>
             <div className="lp-grid plans">
               <div className="lp-plan">
-                <h3>Starter</h3>
-                <p>For getting organised</p>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <h3>Starter</h3>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$9<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                </div>
+                <p>14-day free trial · For focused planning</p>
                 <ul>
-                  <li>Event creation</li>
-                  <li>Basic budget management</li>
-                  <li>Event checklist</li>
-                  <li>Basic progress monitoring</li>
+                  <li>Event workspace &amp; countdown</li>
+                  <li>Smart budget &amp; expense tracking</li>
+                  <li>Tailored event checklist</li>
+                  <li>Progress dashboard</li>
                 </ul>
-                <a className="lp-btn lp-btn-black" href="#join" onClick={() => selectPackage("Starter")}>
-                  I&apos;m interested
-                </a>
+                <Link className="lp-btn lp-btn-black" href="/app?plan=starter">
+                  Start 14-day free trial
+                </Link>
               </div>
               <div className="lp-plan hot">
-                <h3>Premium</h3>
-                <p>For the full picture</p>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <h3>Premium</h3>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$24<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                </div>
+                <p>14-day free trial · Most popular</p>
                 <ul>
-                  <li>Smart budget &amp; payment tracking</li>
-                  <li>Vendor &amp; booking management</li>
+                  <li>Everything in Starter</li>
+                  <li>Vendor &amp; payment tracking</li>
                   <li>Custom event website &amp; RSVPs</li>
                   <li>Gift registry &amp; souvenirs</li>
-                  <li>Printable QR digital gallery</li>
+                  <li>Dedicated QR digital gallery</li>
                 </ul>
-                <a className="lp-btn" href="#join" onClick={() => selectPackage("Premium")}>
-                  I&apos;m interested
-                </a>
+                <Link className="lp-btn pf-cta-float" href="/app?plan=premium">
+                  Start 14-day free trial
+                </Link>
               </div>
               <div className="lp-plan">
-                <h3>Concierge</h3>
-                <p>For extra support</p>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <h3>Concierge</h3>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$59<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                </div>
+                <p>14-day free trial · Priority support</p>
                 <ul>
-                  <li>Premium planning tools</li>
-                  <li>Enhanced coordination tools</li>
-                  <li>Added support services where available</li>
+                  <li>Everything in Premium</li>
+                  <li>Dedicated planning coordination</li>
+                  <li>Priority onboarding &amp; setup</li>
                 </ul>
-                <a className="lp-btn lp-btn-black" href="#join" onClick={() => selectPackage("Concierge")}>
-                  I&apos;m interested
-                </a>
+                <Link className="lp-btn lp-btn-black" href="/app?plan=concierge">
+                  Start 14-day free trial
+                </Link>
               </div>
             </div>
             <div className="lp-duo">
               <div className="lp-plan">
-                <h3>Planners</h3>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <h3>Planners</h3>
+                  <strong style={{ fontSize: 22, fontWeight: 900 }}>$49<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                </div>
                 <ul>
-                  <li>Monthly or annual subscription</li>
-                  <li>Multiple clients and events</li>
-                  <li>Team tasks and client reporting</li>
+                  <li>14-day free trial included</li>
+                  <li>Unlimited client workspaces</li>
+                  <li>Team tasks &amp; client reporting</li>
                 </ul>
-                <a className="lp-btn lp-btn-black" href="#join" onClick={() => selectPackage("Professional planner")}>
-                  Join as a planner
-                </a>
+                <Link className="lp-btn lp-btn-black" href="/app?plan=planners">
+                  Start 14-day free trial
+                </Link>
               </div>
               <div className="lp-plan">
-                <h3>Vendors</h3>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <h3>Vendors</h3>
+                  <strong style={{ fontSize: 22, fontWeight: 900 }}>Free</strong>
+                </div>
                 <ul>
-                  <li>Business profile and portfolio</li>
-                  <li>Enquiry and lead tools</li>
-                  <li>Optional promoted listings, clearly labelled</li>
+                  <li>Business profile &amp; portfolio</li>
+                  <li>Direct enquiry &amp; quote tools</li>
+                  <li>Optional promoted listings</li>
                 </ul>
-                <a className="lp-btn lp-btn-black" href="#join" onClick={() => selectPackage("Vendor")}>
-                  List my business
-                </a>
+                <Link className="lp-btn lp-btn-black" href="/app?plan=vendor">
+                  Get started free
+                </Link>
               </div>
             </div>
           </div>
@@ -724,7 +724,7 @@ export default function LandingPage() {
               <h2 className="lp-h2">
                 Questions, <em>answered</em>
               </h2>
-              <p className="lp-lead">Need something else? Leave a note in the early-access form.</p>
+              <p className="lp-lead">Everything you need to know before starting your 14-day free trial.</p>
             </div>
             <div>
               {FAQS.map(([q, a], idx) => (
@@ -745,24 +745,29 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* EARLY ACCESS */}
-        <section className="lp-section lp-pink" id="join">
+        {/* CONTACT & CUSTOM EVENT REQUEST */}
+        <section className="lp-section lp-pink" id="contact">
           <div className="lp-wrap lp-split">
             <div>
               <h2 className="lp-h2">
-                Be first on <em>the guest list</em>
+                Need our team <em>to plan it with you?</em>
               </h2>
               <p className="lp-lead">
-                Planfori started with a real wedding and everything it took to plan it. Join early access and help
-                shape what we build.
+                Looking for hands-on event coordination, a custom corporate package, or have a question? Send us a
+                message and our team will reach right out.
               </p>
-              <div className="lp-stores">
-                <a className="lp-store" href="#join">
-                  <small>Coming soon to</small>Google Play
-                </a>
-                <a className="lp-store" href="#join">
-                  <small>Coming soon to the</small>App Store
-                </a>
+              <div style={{ marginTop: 22 }}>
+                <p className="lp-label" style={{ marginBottom: 8 }}>
+                  Mobile Apps Coming Soon
+                </p>
+                <div className="lp-stores" style={{ marginTop: 0 }}>
+                  <span className="lp-store">
+                    <small>Coming soon to</small>Google Play
+                  </span>
+                  <span className="lp-store">
+                    <small>Coming soon to the</small>App Store
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -775,6 +780,7 @@ export default function LandingPage() {
                   <input
                     id="name"
                     className="lp-field"
+                    placeholder="Your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -790,6 +796,7 @@ export default function LandingPage() {
                     id="email"
                     className="lp-field"
                     type="email"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -807,8 +814,8 @@ export default function LandingPage() {
                     onChange={(e) => setAudience(e.target.value)}
                     required
                   >
-                    <option value="individual">Person planning an event</option>
-                    <option value="planner">Professional planner</option>
+                    <option value="individual">Host / Individual</option>
+                    <option value="planner">Professional Planner / Team</option>
                   </select>
                 </div>
                 <div>
@@ -834,7 +841,7 @@ export default function LandingPage() {
               <div className="lp-two">
                 <div>
                   <label className="lp-label" htmlFor="event_type">
-                    What are you planning?
+                    How can we help?
                   </label>
                   <select
                     id="event_type"
@@ -844,71 +851,59 @@ export default function LandingPage() {
                     required
                   >
                     <option value="" disabled>
-                      Choose an event type
+                      Choose a topic
                     </option>
-                    <option>Wedding / Traditional wedding</option>
-                    <option>Birthday or milestone</option>
-                    <option>Engagement / Bridal or baby shower</option>
-                    <option>Burial / Memorial celebration</option>
-                    <option>Client events (Professional planner)</option>
-                    <option>Vendor / Business</option>
+                    <option>Full-service / Concierge event planning</option>
+                    <option>Wedding / Traditional celebration</option>
+                    <option>Corporate / Custom enterprise request</option>
+                    <option>Birthday / Private milestone</option>
+                    <option>Vendor partnership or question</option>
                   </select>
                 </div>
                 <div>
                   <label className="lp-label" htmlFor="pkg">
-                    Package interest
+                    Plan interest (optional)
                   </label>
                   <select
                     id="pkg"
                     className="lp-field"
                     value={selectedPlan}
                     onChange={(e) => setSelectedPlan(e.target.value)}
-                    required
                   >
-                    <option value="starter">Starter</option>
-                    <option value="premium">Premium</option>
-                    <option value="concierge">Concierge</option>
-                    <option value="not_sure">Not sure yet</option>
+                    <option value="concierge">Concierge ($59/mo)</option>
+                    <option value="premium">Premium ($24/mo)</option>
+                    <option value="starter">Starter ($9/mo)</option>
+                    <option value="not_sure">Custom / Not sure</option>
                   </select>
                 </div>
               </div>
 
-              <label className="lp-label" htmlFor="intent">
-                Would you consider paying at the proposed price?
+              <label className="lp-label" htmlFor="details">
+                Tell us about your event or request
               </label>
-              <select
-                id="intent"
+              <textarea
+                id="details"
                 className="lp-field"
-                value={priceIntent}
-                onChange={(e) => setPriceIntent(e.target.value)}
-                required
-              >
-                <option value="yes">Yes, likely</option>
-                <option value="maybe">Maybe, depends</option>
-                <option value="no">Not at this price</option>
-              </select>
-
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16, fontSize: 13 }}>
-                <input
-                  type="checkbox"
-                  checked={updatesOptIn}
-                  onChange={(e) => setUpdatesOptIn(e.target.checked)}
-                  required
-                  style={{ width: 16, height: 16 }}
-                />
-                <span>Notify me when the mobile app launches on Google Play &amp; App Store.</span>
-              </label>
+                style={{ height: 92, padding: "10px 14px", resize: "vertical" }}
+                placeholder="Share your event date, guest count, or what you'd like our team to help organize..."
+                value={requestDetails}
+                onChange={(e) => setRequestDetails(e.target.value)}
+              />
 
               <button
                 type="submit"
-                className="lp-btn lp-btn-black"
+                className="lp-btn lp-btn-black pf-cta-float"
                 style={{ width: "100%" }}
                 disabled={formStatus === "sending"}
               >
-                {formStatus === "sending" ? "Sending..." : "Join early access"}
+                {formStatus === "sending" ? "Sending..." : "Send request to our team"}
               </button>
               <p className="lp-small" style={{ marginTop: 10 }}>
-                We&apos;ll only use your details to contact you about Planfori.
+                Prefer to plan it yourself?{" "}
+                <Link href="/app" style={{ fontWeight: 800, textDecoration: "underline" }}>
+                  Get started free
+                </Link>{" "}
+                with a 14-day trial.
               </p>
               {formMessage ? (
                 <p role="status" style={{ marginTop: 12, fontWeight: 800, fontSize: 14 }}>
@@ -926,20 +921,20 @@ export default function LandingPage() {
         }`}
         aria-label="Quick actions"
       >
-        <a
+        <Link
           className="lp-btn"
-          href="#join"
+          href="/app"
           style={{ padding: "10px 18px", fontSize: 13 }}
         >
-          Join Early Access
-        </a>
-        <Link
+          Get Started Free →
+        </Link>
+        <a
           className="lp-btn lp-btn-black"
-          href="/app"
+          href="#contact"
           style={{ padding: "10px 18px", fontSize: 13, borderColor: "rgba(255,255,255,0.22)" }}
         >
-          Try Web App →
-        </Link>
+          Contact Team
+        </a>
       </div>
 
       <footer className="lp-dark lp-footer">
@@ -952,7 +947,7 @@ export default function LandingPage() {
           </div>
           <div className="lp-foot">
             <span>© 2026 Planfori</span>
-            <span>Nigeria · Ghana</span>
+            <span>Events · Websites · Registries</span>
             <a href="#top">Back to top ↑</a>
           </div>
         </div>

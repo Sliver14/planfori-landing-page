@@ -3,14 +3,18 @@ import { createPresignedUploadUrl, isR2Configured, uploadBufferToR2 } from "@/li
 
 export const runtime = "nodejs"
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
-const ALLOWED_IMAGE_TYPES = new Set([
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024 // 10 MB
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024 // 25 MB
+const ALLOWED_MEDIA_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
   "image/heic",
   "image/heif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
 ])
 
 export async function POST(request: Request) {
@@ -33,18 +37,23 @@ export async function POST(request: Request) {
       if (!(file instanceof File)) {
         return NextResponse.json({ error: "Missing file." }, { status: 400 })
       }
-      if (file.size > MAX_FILE_BYTES) {
-        return NextResponse.json({ error: "File exceeds 10 MB limit." }, { status: 400 })
+      if (file.type && !ALLOWED_MEDIA_TYPES.has(file.type)) {
+        return NextResponse.json({ error: "Unsupported media format." }, { status: 400 })
       }
-      if (file.type && !ALLOWED_IMAGE_TYPES.has(file.type)) {
-        return NextResponse.json({ error: "Unsupported image format." }, { status: 400 })
+      const isVideo = file.type.startsWith("video/")
+      const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES
+      if (file.size > maxBytes) {
+        return NextResponse.json(
+          { error: `File exceeds ${isVideo ? 25 : 10} MB limit.` },
+          { status: 400 }
+        )
       }
 
       const arrayBuffer = await file.arrayBuffer()
       const uploaded = await uploadBufferToR2({
         folder,
-        filename: file.name || "photo.jpg",
-        contentType: file.type || "image/jpeg",
+        filename: file.name || (isVideo ? "video.mp4" : "photo.webp"),
+        contentType: file.type || "image/webp",
         body: Buffer.from(arrayBuffer),
       })
 
@@ -61,12 +70,12 @@ export async function POST(request: Request) {
       contentType?: string
       folder?: string
     }
-    const filename = (body.filename || "photo.jpg").trim()
-    const contentType = (body.contentType || "image/jpeg").trim()
+    const filename = (body.filename || "photo.webp").trim()
+    const contentType = (body.contentType || "image/webp").trim()
     const folder = (body.folder || "events").trim()
 
-    if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
-      return NextResponse.json({ error: "Unsupported image format." }, { status: 400 })
+    if (!ALLOWED_MEDIA_TYPES.has(contentType)) {
+      return NextResponse.json({ error: "Unsupported media format." }, { status: 400 })
     }
 
     const signed = await createPresignedUploadUrl({ folder, filename, contentType })

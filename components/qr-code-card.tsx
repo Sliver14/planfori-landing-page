@@ -2,14 +2,14 @@
 
 import React, { useEffect, useState } from "react"
 import QRCode from "qrcode"
-import { Download, Printer, QrCode } from "lucide-react"
+import { Download, ExternalLink, Printer, QrCode } from "lucide-react"
 
 interface QrCodeCardProps {
   eventName: string
   coupleNames: string
   eventDate: string
   subdomainUrl: string
-  localPath: string
+  galleryLocalPath: string
   accentColor?: string
   onToast?: (msg: string) => void
 }
@@ -19,7 +19,7 @@ export function QrCodeCard({
   coupleNames,
   eventDate,
   subdomainUrl,
-  localPath,
+  galleryLocalPath,
   accentColor = "#ffadd9",
   onToast,
 }: QrCodeCardProps) {
@@ -34,7 +34,7 @@ export function QrCodeCard({
   }, [])
 
   const targetUrl =
-    useLocalOrigin && origin ? `${origin}${localPath}#gallery` : `${subdomainUrl}#gallery`
+    useLocalOrigin && origin ? `${origin}${galleryLocalPath}` : `${subdomainUrl}/gallery`
 
   useEffect(() => {
     let cancelled = false
@@ -233,6 +233,14 @@ export function QrCodeCard({
             >
               <Download size={13} /> Download PNG
             </button>
+            <a
+              href={galleryLocalPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-full border border-[#161616] bg-white text-[#161616] text-xs font-extrabold inline-flex items-center gap-1.5"
+            >
+              <ExternalLink size={12} /> Open Gallery
+            </a>
           </div>
         </div>
       </div>

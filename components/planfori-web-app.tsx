@@ -51,10 +51,23 @@ import {
   X,
 } from "lucide-react"
 import { QrCodeCard } from "./qr-code-card"
+import { EventCountdown } from "./event-countdown"
 import { SlideToDelete } from "./slide-to-delete"
-import { uploadImageWithR2Fallback } from "@/lib/storage/client-upload"
+import {
+  BotanicalCorner,
+  IntertwinedHeartsCrest,
+  WaxSealEnvelope,
+} from "./wedding-stationery"
+import { uploadImageWithR2Fallback, uploadMediaWithR2Fallback } from "@/lib/storage/client-upload"
+import {
+  type EventWebsiteConfig,
+  SECTION_LABELS,
+  WEBSITE_FONTS,
+  WEBSITE_THEMES,
+  normalizeWebsiteConfig,
+} from "@/lib/website-config"
 
-type AccountType = "ind" | "pro"
+type AccountType = "ind" | "pro" | "vendor"
 type CountryCode = "NG" | "GH"
 type Screen = "welcome" | "signup" | "type" | "country" | "main" | "wiz" | "ws"
 type MainNav = "home" | "clients" | "events" | "vendors" | "alerts" | "me"
@@ -94,28 +107,6 @@ interface GalleryPhoto {
   uploadedBy: string
   caption?: string
   date: string
-}
-
-interface EventWebsiteConfig {
-  subdomain: string
-  coupleNames: string
-  headline: string
-  welcomeMessage: string
-  dressCode: string
-  venueAddress: string
-  heroImageUrl: string
-  storyTitle: string
-  storyText: string
-  storyImageUrl: string
-  galleryUrls: string[]
-  primaryColor: string
-  accentColor: string
-  surfaceColor: string
-  schedule: [string, string][]
-  showStory: boolean
-  showGallery: boolean
-  showRsvp: boolean
-  showRegistry: boolean
 }
 
 interface TaskItem {
@@ -191,12 +182,54 @@ interface UserProfile {
   avatarUrl?: string
 }
 
+interface VendorWorkMedia {
+  id: string
+  type: "image" | "video"
+  url: string
+  caption?: string
+  date: string
+}
+
+interface VendorSouvenirItem {
+  id: string
+  vendorId: string
+  vendorName: string
+  title: string
+  description: string
+  isFree: boolean
+  price: number
+  imageUrl?: string
+}
+
+interface VendorReview {
+  id: string
+  author: string
+  rating: number
+  comment: string
+  date: string
+}
+
+interface VendorProfile {
+  id: string
+  name: string
+  cat: string
+  loc: string
+  basePrice: number
+  bio: string
+  phone?: string
+  works: VendorWorkMedia[]
+  souvenirs: VendorSouvenirItem[]
+  reviews: VendorReview[]
+}
+
 interface AppState {
   screen: Screen
   type: AccountType | null
   country: CountryCode
   email: string
   profile?: UserProfile
+  vendorCatalog?: VendorProfile[]
+  myVendorId?: string
   events: EventData[]
   clients: ClientItem[]
   cur: number | null
@@ -479,6 +512,60 @@ const VENDORS: [string, string, number, number, string][] = [
   ["Transport", "RideRoyal", 300000, 4.2, "Victoria Island, Lagos"],
   ["Souvenirs", "GiftBox Studio", 250000, 4.4, "Accra & Lagos"],
 ]
+
+function buildDefaultVendorCatalog(): VendorProfile[] {
+  return VENDORS.map(([cat, name, basePrice, rating, loc], idx) => ({
+    id: `v_${idx}`,
+    name,
+    cat,
+    loc,
+    basePrice,
+    bio: `Trusted ${cat.toLowerCase()} partner delivering memorable celebrations across ${loc}.`,
+    works: [
+      {
+        id: `vw_${idx}_1`,
+        type: "image",
+        url: idx % 2 === 0 ? "/celebration-editorial.png" : "/partyhub-discovery.png",
+        caption: `${name} recent event showcase`,
+        date: "2026-08-01",
+      },
+    ],
+    souvenirs:
+      cat === "Souvenirs"
+        ? [
+            {
+              id: `vs_${idx}_1`,
+              vendorId: `v_${idx}`,
+              vendorName: name,
+              title: "Mini Scented Candle & Thank-You Card",
+              description: "Free DIY/budget-friendly souvenir idea for intimate weddings and showers.",
+              isFree: true,
+              price: 0,
+              imageUrl: "/partyhub-profile.png",
+            },
+            {
+              id: `vs_${idx}_2`,
+              vendorId: `v_${idx}`,
+              vendorName: name,
+              title: "Monogrammed Satin Gift Box Set",
+              description: "Ready-to-brand luxury guest takeaway box with ribbon.",
+              isFree: false,
+              price: 3500,
+              imageUrl: "/partyhub-discovery.png",
+            },
+          ]
+        : [],
+    reviews: [
+      {
+        id: `vr_${idx}_1`,
+        author: "Tola & Femi",
+        rating: Math.round(rating),
+        comment: `Super reliable ${cat.toLowerCase()} team — delivered right on schedule.`,
+        date: "2026-08-05",
+      },
+    ],
+  }))
+}
 
 function isoDate(d: Date) {
   const z = (n: number) => String(n).padStart(2, "0")
@@ -787,7 +874,7 @@ export default function PlanforiWebApp() {
   const [hostGiftAmount, setHostGiftAmount] = useState("")
   const [hostGiftMethod, setHostGiftMethod] = useState("Bank Transfer")
   const [hostGiftMessage, setHostGiftMessage] = useState("")
-  const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "story" | "gallery" | "sections">("basics")
+  const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "look" | "content" | "sections" | "gallery">("basics")
   const [guestsSubTab, setGuestsSubTab] = useState<"rsvp" | "registry" | "souvenirs">("rsvp")
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop")
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
@@ -802,12 +889,29 @@ export default function PlanforiWebApp() {
   const [rsvpTestStatus, setRsvpTestStatus] = useState<Rsvp>("Yes")
   const [vendorSearch, setVendorSearch] = useState("")
   const [vendorFilter, setVendorFilter] = useState("All")
+  const [activeVendorId, setActiveVendorId] = useState<string | null>(null)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState("")
+  const [workCaption, setWorkCaption] = useState("")
+  const [souvTitle, setSouvTitle] = useState("")
+  const [souvDesc, setSouvDesc] = useState("")
+  const [souvIsFree, setSouvIsFree] = useState(true)
+  const [souvPrice, setSouvPrice] = useState("")
+  const [souvImg, setSouvImg] = useState("")
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
         setState(JSON.parse(saved))
+      } else {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+        const lang = (navigator.language || "").toLowerCase()
+        if (tz.includes("Accra") || lang.includes("-gh")) {
+          setState((p) => ({ ...p, country: "GH" }))
+        } else if (tz.includes("Lagos") || lang.includes("-ng")) {
+          setState((p) => ({ ...p, country: "NG" }))
+        }
       }
     } catch {
       // Ignore storage errors
@@ -833,6 +937,53 @@ export default function PlanforiWebApp() {
     () => state.events.find((e) => e.id === state.cur) ?? null,
     [state.events, state.cur]
   )
+
+  const vendorCatalog = useMemo(
+    () =>
+      state.vendorCatalog && state.vendorCatalog.length > 0
+        ? state.vendorCatalog
+        : buildDefaultVendorCatalog(),
+    [state.vendorCatalog]
+  )
+
+  const myVendor = useMemo(() => {
+    const id = state.myVendorId || "v_my_biz"
+    return (
+      vendorCatalog.find((v) => v.id === id) ?? {
+        id,
+        name: state.profile?.brand || state.profile?.name || "My Event Business",
+        cat: "Decoration",
+        loc: state.profile?.city || (state.country === "GH" ? "Accra" : "Lagos"),
+        basePrice: state.country === "GH" ? 4500 : 350000,
+        bio: "We create unforgettable event experiences. Browse our photos, videos, and souvenir ideas.",
+        phone: state.profile?.phone || "",
+        works: [],
+        souvenirs: [],
+        reviews: [],
+      }
+    )
+  }, [vendorCatalog, state.myVendorId, state.profile, state.country])
+
+  const updateMyVendor = (updater: (v: VendorProfile) => VendorProfile) => {
+    setState((prev) => {
+      const baseList =
+        prev.vendorCatalog && prev.vendorCatalog.length > 0
+          ? prev.vendorCatalog
+          : buildDefaultVendorCatalog()
+      const targetId = prev.myVendorId || "v_my_biz"
+      const exists = baseList.some((v) => v.id === targetId)
+      const nextList = exists
+        ? baseList.map((v) => (v.id === targetId ? updater(v) : v))
+        : [updater(myVendor), ...baseList]
+      return { ...prev, myVendorId: targetId, vendorCatalog: nextList }
+    })
+  }
+
+  const vendorRatingStats = (v: VendorProfile) => {
+    if (!v.reviews || v.reviews.length === 0) return { avg: 5.0, count: 0 }
+    const sum = v.reviews.reduce((s, r) => s + r.rating, 0)
+    return { avg: Math.round((sum / v.reviews.length) * 10) / 10, count: v.reviews.length }
+  }
 
   useEffect(() => {
     if (!hydrated || !currentEvent) return
@@ -1138,11 +1289,12 @@ export default function PlanforiWebApp() {
             </button>
             <h2 className="text-2xl font-extrabold text-[#161616] mb-1">How will you use Planfori?</h2>
             <p className="text-xs text-[#475467] mb-5">Choose the workspace tailored to your workflow.</p>
-            <div className="grid sm:grid-cols-2 gap-3 mb-5">
+            <div className="grid sm:grid-cols-3 gap-3 mb-5">
               {(
                 [
                   ["ind", User, "Individual", "Plan your own weddings, birthdays & family events"],
-                  ["pro", Briefcase, "Professional Planner", "Manage multiple clients, teams & events"],
+                  ["pro", Briefcase, "Pro Planner", "Manage multiple clients, teams & events"],
+                  ["vendor", Star, "Event Vendor", "Showcase photos & videos, sell souvenirs & get rated"],
                 ] as const
               ).map(([key, Icon, title, desc]) => (
                 <button
@@ -1179,8 +1331,14 @@ export default function PlanforiWebApp() {
             >
               <ArrowLeft size={14} /> Back
             </button>
-            <h2 className="text-2xl font-extrabold text-[#161616] mb-1">Where are you planning?</h2>
-            <p className="text-xs text-[#475467] mb-5">Sets your default currency and local vendor directory.</p>
+            <h2 className="text-2xl font-extrabold text-[#161616] mb-1">Confirm your region &amp; currency</h2>
+            <p className="text-xs text-[#475467] mb-5">
+              We pre-selected{" "}
+              <b className="text-[#161616]">
+                {state.country === "GH" ? "Ghana (GH₵)" : "Nigeria (₦)"}
+              </b>{" "}
+              based on your device. Confirm or switch anytime.
+            </p>
             <div className="grid sm:grid-cols-2 gap-3 mb-5">
               {(
                 [
@@ -1422,15 +1580,21 @@ export default function PlanforiWebApp() {
           <div className="pf-app-layout">
             <aside className="pf-sidebar">
               <div className="space-y-1">
-                {(
-                  [
-                    ["home", state.type === "pro" ? "Dashboard" : "Home", Home],
-                    ...(state.type === "pro" ? ([["clients", "Clients", Users]] as const) : []),
-                    ["events", "Events", Calendar],
-                    ["vendors", "Vendors", Compass],
-                    ["alerts", "Alerts", Bell],
-                    ["me", "Profile", User],
-                  ] as const
+                {(state.type === "vendor"
+                  ? ([
+                      ["home", "Vendor Studio", Home],
+                      ["vendors", "Portfolio Works", Camera],
+                      ["events", "Souvenirs & Ideas", Gift],
+                      ["me", "Profile", User],
+                    ] as const)
+                  : ([
+                      ["home", state.type === "pro" ? "Dashboard" : "Home", Home],
+                      ...(state.type === "pro" ? ([["clients", "Clients", Users]] as const) : []),
+                      ["events", "Events", Calendar],
+                      ["vendors", "Vendors", Compass],
+                      ["alerts", "Alerts", Bell],
+                      ["me", "Profile", User],
+                    ] as const)
                 ).map(([key, label, Icon]) => (
                   <button
                     key={key}
@@ -1448,13 +1612,359 @@ export default function PlanforiWebApp() {
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary pf-cta-float w-full mt-6 text-xs">
-                <Plus size={15} /> New Event
-              </button>
+              {state.type !== "vendor" ? (
+                <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary pf-cta-float w-full mt-6 text-xs">
+                  <Plus size={15} /> New Event
+                </button>
+              ) : null}
             </aside>
 
             <main className="pf-main-pane pf-fade-in">
-              {state.nav === "home" ? (
+              {/* VENDOR PORTAL: STUDIO HOME */}
+              {state.type === "vendor" && state.nav === "home" ? (
+                <div className="space-y-5 max-w-4xl pf-fade-in">
+                  <div className="pf-hero-banner">
+                    <div>
+                      <span className="pf-chip pf-chip-pink mb-2">Vendor Studio</span>
+                      <h1 className="text-2xl font-extrabold text-white">{myVendor.name}</h1>
+                      <p className="text-xs text-[#d5d2d6] mt-1">
+                        {myVendor.cat} · {myVendor.loc} · Starting from {money(myVendor.basePrice)}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setState((p) => ({ ...p, nav: "vendors" }))}
+                        className="pf-btn pf-btn-primary pf-cta-float"
+                      >
+                        <Camera size={15} /> Upload Works
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="pf-stat-card">
+                      <div className="text-xs font-bold text-[#475467]">Portfolio Works</div>
+                      <div className="text-2xl font-extrabold text-[#161616] mt-1 tabular-nums">
+                        {myVendor.works.length}
+                      </div>
+                    </div>
+                    <div className="pf-stat-card">
+                      <div className="text-xs font-bold text-[#475467]">Souvenir Listings</div>
+                      <div className="text-2xl font-extrabold text-[#161616] mt-1 tabular-nums">
+                        {myVendor.souvenirs.length}
+                      </div>
+                    </div>
+                    <div className="pf-stat-card">
+                      <div className="text-xs font-bold text-[#e0559f]">Average Rating</div>
+                      <div className="text-2xl font-extrabold text-[#161616] mt-1 tabular-nums flex items-center gap-1">
+                        {vendorRatingStats(myVendor).avg} <Star size={16} className="text-[#e0559f] fill-[#e0559f]" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pf-card space-y-3">
+                    <h2 className="text-base font-extrabold text-[#161616]">Business Profile</h2>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="pf-label">Business Name</label>
+                        <input
+                          className="pf-input mb-0"
+                          value={myVendor.name}
+                          onChange={(e) => updateMyVendor((v) => ({ ...v, name: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="pf-label">Category</label>
+                        <select
+                          className="pf-input mb-0"
+                          value={myVendor.cat}
+                          onChange={(e) => updateMyVendor((v) => ({ ...v, cat: e.target.value }))}
+                        >
+                          {["Venue", "Catering", "Decoration", "Photo & Video", "Attire", "Entertainment", "Transport", "Souvenirs"].map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="pf-label">City / Service Area</label>
+                        <input
+                          className="pf-input mb-0"
+                          value={myVendor.loc}
+                          onChange={(e) => updateMyVendor((v) => ({ ...v, loc: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="pf-label">Starting Price ({currencySymbol})</label>
+                        <input
+                          type="number"
+                          className="pf-input mb-0"
+                          value={myVendor.basePrice || ""}
+                          onChange={(e) => updateMyVendor((v) => ({ ...v, basePrice: Number(e.target.value) || 0 }))}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="pf-label">About Your Services</label>
+                      <textarea
+                        className="pf-input mb-0"
+                        value={myVendor.bio}
+                        onChange={(e) => updateMyVendor((v) => ({ ...v, bio: e.target.value }))}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => triggerToast("Vendor profile published to directory")}
+                      className="pf-btn pf-btn-primary"
+                    >
+                      Save Business Profile
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* VENDOR PORTAL: PORTFOLIO WORKS (PICTURES & VIDEOS) */}
+              {state.type === "vendor" && state.nav === "vendors" ? (
+                <div className="space-y-5 max-w-4xl pf-fade-in">
+                  <div>
+                    <h1 className="text-2xl font-extrabold text-[#161616]">Portfolio Works</h1>
+                    <p className="text-xs text-[#475467] mt-0.5">
+                      Upload pictures and videos of your past events. Images are automatically compressed in WebP to save space without losing quality.
+                    </p>
+                  </div>
+                  <div className="pf-card space-y-3">
+                    <div className="grid sm:grid-cols-2 gap-3 items-center">
+                      <input
+                        className="pf-input mb-0"
+                        placeholder="Work title or event caption..."
+                        value={workCaption}
+                        onChange={(e) => setWorkCaption(e.target.value)}
+                      />
+                      <label className="pf-btn pf-btn-primary pf-cta-float cursor-pointer text-center">
+                        <Camera size={15} /> Upload Photo or Video
+                        <input
+                          type="file"
+                          accept="image/*,video/mp4,video/webm,video/quicktime"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uploaded = await uploadMediaWithR2Fallback(file, `vendors/${myVendor.id}`)
+                            updateMyVendor((v) => ({
+                              ...v,
+                              works: [
+                                {
+                                  id: `vw_${Date.now()}`,
+                                  type: uploaded.mediaType,
+                                  url: uploaded.url,
+                                  caption: workCaption.trim() || `${myVendor.name} showcase`,
+                                  date: isoDate(new Date()),
+                                },
+                                ...v.works,
+                              ],
+                            }))
+                            setWorkCaption("")
+                            triggerToast(
+                              uploaded.mediaType === "video"
+                                ? "Portfolio video added"
+                                : "Compressed photo added to portfolio"
+                            )
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  {myVendor.works.length === 0 ? (
+                    <div className="pf-card text-center py-10 text-sm text-[#475467]">
+                      No portfolio works yet. Upload your best photos or videos above.
+                    </div>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {myVendor.works.map((w) => (
+                        <div key={w.id} className="pf-card p-3 space-y-2">
+                          {w.type === "video" ? (
+                            <video
+                              src={w.url}
+                              controls
+                              className="w-full h-44 rounded-xl object-cover border border-[#161616] bg-black"
+                            />
+                          ) : (
+                            <img
+                              src={w.url}
+                              alt={w.caption || "Work"}
+                              className="w-full h-44 rounded-xl object-cover border border-[#161616]"
+                            />
+                          )}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#161616] truncate">{w.caption}</div>
+                              <div className="text-[10px] text-[#475467] uppercase">{w.type} · {w.date}</div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Delete work"
+                              onClick={() => {
+                                updateMyVendor((v) => ({
+                                  ...v,
+                                  works: v.works.filter((x) => x.id !== w.id),
+                                }))
+                                triggerToast("Work removed")
+                              }}
+                              className="p-1.5 text-[#475467] hover:text-[#D92D20] cursor-pointer"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {/* VENDOR PORTAL: SOUVENIR SUGGESTIONS & SELLABLE SOUVENIRS */}
+              {state.type === "vendor" && state.nav === "events" ? (
+                <div className="space-y-5 max-w-4xl pf-fade-in">
+                  <div>
+                    <h1 className="text-2xl font-extrabold text-[#161616]">Souvenirs &amp; Free Suggestions</h1>
+                    <p className="text-xs text-[#475467] mt-0.5">
+                      Share free souvenir ideas for event hosts or list packaged souvenirs for sale.
+                    </p>
+                  </div>
+                  <div className="pf-card space-y-3">
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="pf-label">Souvenir Title</label>
+                        <input
+                          className="pf-input mb-0"
+                          placeholder="e.g. Custom Scented Candle Pack"
+                          value={souvTitle}
+                          onChange={(e) => setSouvTitle(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="pf-label">Listing Type</label>
+                        <select
+                          className="pf-input mb-0"
+                          value={souvIsFree ? "free" : "paid"}
+                          onChange={(e) => setSouvIsFree(e.target.value === "free")}
+                        >
+                          <option value="free">Free Souvenir Suggestion / Idea</option>
+                          <option value="paid">Sellable Souvenir (Per Unit Price)</option>
+                        </select>
+                      </div>
+                      {!souvIsFree ? (
+                        <div>
+                          <label className="pf-label">Unit Price ({currencySymbol})</label>
+                          <input
+                            type="number"
+                            className="pf-input mb-0"
+                            placeholder="e.g. 2500"
+                            value={souvPrice}
+                            onChange={(e) => setSouvPrice(e.target.value)}
+                          />
+                        </div>
+                      ) : null}
+                      <div>
+                        <label className="pf-label">Photo (optional)</label>
+                        <div className="flex gap-2 items-center">
+                          <input
+                            className="pf-input mb-0 flex-1"
+                            placeholder="Image URL or upload..."
+                            value={souvImg}
+                            onChange={(e) => setSouvImg(e.target.value)}
+                          />
+                          <label className="px-3.5 py-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
+                            Upload
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => readImageFile(e.target.files?.[0], setSouvImg)}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="pf-label">Description</label>
+                      <textarea
+                        className="pf-input mb-0"
+                        placeholder="Describe materials, packaging, or why guests will love it..."
+                        value={souvDesc}
+                        onChange={(e) => setSouvDesc(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="pf-btn pf-btn-primary"
+                      onClick={() => {
+                        if (!souvTitle.trim()) return
+                        updateMyVendor((v) => ({
+                          ...v,
+                          souvenirs: [
+                            {
+                              id: `vs_${Date.now()}`,
+                              vendorId: v.id,
+                              vendorName: v.name,
+                              title: souvTitle.trim(),
+                              description: souvDesc.trim() || "Curated event favor",
+                              isFree: souvIsFree,
+                              price: souvIsFree ? 0 : Math.max(0, Number(souvPrice) || 0),
+                              imageUrl: souvImg.trim() || "/partyhub-profile.png",
+                            },
+                            ...v.souvenirs,
+                          ],
+                        }))
+                        setSouvTitle("")
+                        setSouvDesc("")
+                        setSouvPrice("")
+                        setSouvImg("")
+                        triggerToast("Souvenir published for hosts")
+                      }}
+                    >
+                      Publish Souvenir
+                    </button>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    {myVendor.souvenirs.map((s) => (
+                      <div key={s.id} className="pf-card flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <img
+                            src={s.imageUrl || "/partyhub-profile.png"}
+                            alt={s.title}
+                            className="w-14 h-14 rounded-xl object-cover border border-[#161616] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-[#161616] truncate">{s.title}</div>
+                            <div className="text-xs text-[#475467] mt-0.5">{s.description}</div>
+                            <span className={`mt-1.5 inline-block ${s.isFree ? "pf-chip pf-chip-pink" : "pf-chip pf-chip-ink"}`}>
+                              {s.isFree ? "Free Suggestion" : `${money(s.price)} / pc`}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Remove souvenir"
+                          onClick={() => {
+                            updateMyVendor((v) => ({
+                              ...v,
+                              souvenirs: v.souvenirs.filter((x) => x.id !== s.id),
+                            }))
+                            triggerToast("Souvenir removed")
+                          }}
+                          className="p-1.5 text-[#475467] hover:text-[#D92D20] cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {state.type !== "vendor" && state.nav === "home" ? (
                 <div className="space-y-6">
                   <div className="pf-hero-banner">
                     <div>
@@ -1599,7 +2109,7 @@ export default function PlanforiWebApp() {
                 </div>
               ) : null}
 
-              {state.nav === "events" ? (
+              {state.type !== "vendor" && state.nav === "events" ? (
                 <div>
                   <div className="flex justify-between items-center mb-5">
                     <h1 className="text-2xl font-extrabold text-[#161616]">My Events</h1>
@@ -1677,7 +2187,7 @@ export default function PlanforiWebApp() {
                 </div>
               ) : null}
 
-              {state.nav === "vendors" ? (
+              {state.type !== "vendor" && state.nav === "vendors" ? (
                 <div>
                   <h1 className="text-2xl font-extrabold text-[#161616] mb-1">Vendor Directory</h1>
                   <p className="text-xs text-[#475467] mb-4">
@@ -1693,7 +2203,7 @@ export default function PlanforiWebApp() {
                     />
                   </div>
                   <div className="flex gap-2 overflow-x-auto pb-2 mb-4">
-                    {["All", ...Array.from(new Set(VENDORS.map((v) => v[0])))].map((cat) => (
+                    {["All", ...Array.from(new Set(vendorCatalog.map((v) => v.cat)))].map((cat) => (
                       <button
                         key={cat}
                         type="button"
@@ -1705,44 +2215,59 @@ export default function PlanforiWebApp() {
                     ))}
                   </div>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {VENDORS.map((x, idx) => ({ x, idx }))
+                    {vendorCatalog
+                      .map((v, idx) => ({ v, idx }))
                       .filter(
-                        ({ x }) =>
-                          (vendorFilter === "All" || x[0] === vendorFilter) &&
-                          (x[1].toLowerCase().includes(vendorSearch.toLowerCase()) ||
-                            x[4].toLowerCase().includes(vendorSearch.toLowerCase()))
+                        ({ v }) =>
+                          (vendorFilter === "All" || v.cat === vendorFilter) &&
+                          (v.name.toLowerCase().includes(vendorSearch.toLowerCase()) ||
+                            v.loc.toLowerCase().includes(vendorSearch.toLowerCase()))
                       )
-                      .map(({ x, idx }) => {
+                      .map(({ v, idx }) => {
                         const target = currentEvent ?? state.events[0]
-                        const listed = target ? target.vend.some((v) => v.vid === idx) : false
+                        const listed = target ? target.vend.some((ev) => ev.vid === idx) : false
+                        const stats = vendorRatingStats(v)
                         return (
-                          <div key={x[1]} className="pf-card flex flex-col justify-between gap-3">
+                          <div key={v.id} className="pf-card flex flex-col justify-between gap-3">
                             <div className="flex items-start gap-3">
                               <span className="pf-icon-badge pf-icon-pink">
-                                <CategoryIcon cat={x[0]} size={16} />
+                                <CategoryIcon cat={v.cat} size={16} />
                               </span>
                               <div className="min-w-0 flex-1">
-                                <div className="font-bold text-[#161616] text-sm truncate">{x[1]}</div>
+                                <div className="font-bold text-[#161616] text-sm truncate">{v.name}</div>
                                 <div className="text-xs text-[#475467] mt-0.5">
-                                  {x[0]} · {x[4]}
+                                  {v.cat} · {v.loc}
                                 </div>
                               </div>
                               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#161616]">
                                 <Star size={12} className="text-[#e0559f] fill-[#e0559f]" />
-                                {x[3]}
+                                {stats.avg}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between pt-3 border-t border-[#F2F4F7]">
+                            <div className="text-[11px] text-[#475467] flex items-center gap-2">
+                              <span>{v.works.length} portfolio {v.works.length === 1 ? "work" : "works"}</span>
+                              {v.souvenirs.length > 0 ? <span>· {v.souvenirs.length} souvenirs</span> : null}
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#F2F4F7]">
                               <span className="text-xs font-semibold text-[#161616] tabular-nums">
-                                From {money(vp(x[2]))}
+                                From {money(vp(v.basePrice))}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => toggleShortlist(idx)}
-                                className={listed ? "pf-action-pink" : "pf-action-dark"}
-                              >
-                                {listed ? "Shortlisted ✓" : "Shortlist"}
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveVendorId(v.id)}
+                                  className="px-2.5 py-1.5 rounded-full border border-[#161616] bg-[#fdf4e8] text-[11px] font-bold cursor-pointer"
+                                >
+                                  Portfolio &amp; Rate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleShortlist(idx)}
+                                  className={listed ? "pf-action-pink" : "pf-action-dark"}
+                                >
+                                  {listed ? "Shortlisted ✓" : "Shortlist"}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )
@@ -1992,26 +2517,27 @@ export default function PlanforiWebApp() {
                             <h2 className="text-base font-extrabold text-[#161616] pt-2">
                               Workspace Role
                             </h2>
-                            <div className="grid grid-cols-2 gap-2.5">
+                            <div className="grid grid-cols-3 gap-2">
                               {(
                                 [
-                                  ["ind", "Individual Host", "Planning your own event"],
-                                  ["pro", "Pro Planner", "Managing client events"],
+                                  ["ind", "Host", "Your own events"],
+                                  ["pro", "Pro Planner", "Client events"],
+                                  ["vendor", "Vendor", "Works & souvenirs"],
                                 ] as const
                               ).map(([role, title, desc]) => (
                                 <button
                                   key={role}
                                   type="button"
                                   onClick={() => {
-                                    setState((p) => ({ ...p, type: role }))
+                                    setState((p) => ({ ...p, type: role, nav: "home" }))
                                     triggerToast(`Switched to ${title}`)
                                   }}
-                                  className={`pf-select-card text-left ${
+                                  className={`pf-select-card text-left p-3 ${
                                     state.type === role ? "pf-selected" : ""
                                   }`}
                                 >
                                   <div className="font-extrabold text-xs text-[#161616]">{title}</div>
-                                  <div className="text-[11px] text-[#475467] mt-0.5">{desc}</div>
+                                  <div className="text-[10px] text-[#475467] mt-0.5">{desc}</div>
                                 </button>
                               ))}
                             </div>
@@ -2059,15 +2585,21 @@ export default function PlanforiWebApp() {
             </main>
 
             <nav className="pf-mobile-nav">
-              {(
-                [
-                  ["home", "Home", Home],
-                  ...(state.type === "pro" ? ([["clients", "Clients", Users]] as const) : []),
-                  ["events", "Events", Calendar],
-                  ["vendors", "Vendors", Compass],
-                  ["alerts", "Alerts", Bell],
-                  ["me", "Profile", User],
-                ] as const
+              {(state.type === "vendor"
+                ? ([
+                    ["home", "Studio", Home],
+                    ["vendors", "Works", Camera],
+                    ["events", "Souvenirs", Gift],
+                    ["me", "Profile", User],
+                  ] as const)
+                : ([
+                    ["home", "Home", Home],
+                    ...(state.type === "pro" ? ([["clients", "Clients", Users]] as const) : []),
+                    ["events", "Events", Calendar],
+                    ["vendors", "Vendors", Compass],
+                    ["alerts", "Alerts", Bell],
+                    ["me", "Profile", User],
+                  ] as const)
               ).map(([key, label, Icon]) => (
                 <button
                   key={key}
@@ -2486,7 +3018,7 @@ export default function PlanforiWebApp() {
               {state.tab === "vendors" ? (
                 <div className="space-y-3 max-w-5xl mx-auto">
                   <div className="flex gap-2 overflow-x-auto pb-1">
-                    {["All", ...Array.from(new Set(VENDORS.map((v) => v[0])))].map((cat) => (
+                    {["All", ...Array.from(new Set(vendorCatalog.map((v) => v.cat)))].map((cat) => (
                       <button
                         key={cat}
                         type="button"
@@ -2498,38 +3030,49 @@ export default function PlanforiWebApp() {
                     ))}
                   </div>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {VENDORS.map((x, idx) => ({ x, idx }))
-                      .filter(({ x }) => vendorFilter === "All" || x[0] === vendorFilter)
-                      .map(({ x, idx }) => {
-                        const listed = currentEvent.vend.some((v) => v.vid === idx)
+                    {vendorCatalog
+                      .map((v, idx) => ({ v, idx }))
+                      .filter(({ v }) => vendorFilter === "All" || v.cat === vendorFilter)
+                      .map(({ v, idx }) => {
+                        const listed = currentEvent.vend.some((ev) => ev.vid === idx)
+                        const stats = vendorRatingStats(v)
                         return (
-                          <div key={x[1]} className="pf-card flex flex-col justify-between gap-3">
+                          <div key={v.id} className="pf-card flex flex-col justify-between gap-3">
                             <div className="flex items-start gap-3">
                               <span className="pf-icon-badge pf-icon-pink">
-                                <CategoryIcon cat={x[0]} size={16} />
+                                <CategoryIcon cat={v.cat} size={16} />
                               </span>
                               <div className="min-w-0 flex-1">
-                                <div className="font-bold text-sm text-[#161616] truncate">{x[1]}</div>
+                                <div className="font-bold text-sm text-[#161616] truncate">{v.name}</div>
                                 <div className="text-xs text-[#475467]">
-                                  {x[0]} · {x[4]}
+                                  {v.cat} · {v.loc}
                                 </div>
                               </div>
                               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#161616]">
                                 <Star size={12} className="text-[#e0559f] fill-[#e0559f]" />
-                                {x[3]}
+                                {stats.avg}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between pt-3 border-t border-[#F2F4F7]">
+                            <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#F2F4F7]">
                               <span className="text-xs font-semibold text-[#161616] tabular-nums">
-                                From {money(vp(x[2]))}
+                                From {money(vp(v.basePrice))}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => toggleShortlist(idx)}
-                                className={listed ? "pf-action-pink" : "pf-action-dark"}
-                              >
-                                {listed ? "Shortlisted ✓" : "Shortlist"}
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveVendorId(v.id)}
+                                  className="px-2.5 py-1.5 rounded-full border border-[#161616] bg-[#fdf4e8] text-[11px] font-bold cursor-pointer"
+                                >
+                                  Portfolio &amp; Rate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleShortlist(idx)}
+                                  className={listed ? "pf-action-pink" : "pf-action-dark"}
+                                >
+                                  {listed ? "Shortlisted ✓" : "Shortlist"}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )
@@ -3362,6 +3905,61 @@ export default function PlanforiWebApp() {
                         Log to Budget
                       </button>
                     </div>
+
+                    {/* Vendor Souvenir Suggestions & Shop */}
+                    {vendorCatalog.some((v) => v.souvenirs.length > 0) ? (
+                      <div className="pt-4 border-t border-[#161616]/15 space-y-2.5">
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616]">
+                          Vendor Souvenir Suggestions &amp; Shop
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          {vendorCatalog
+                            .flatMap((v) => v.souvenirs)
+                            .map((item) => (
+                              <div
+                                key={item.id}
+                                className="p-3 rounded-xl bg-white border border-[#161616] flex items-center justify-between gap-3"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <img
+                                    src={item.imageUrl || "/partyhub-profile.png"}
+                                    alt={item.title}
+                                    className="w-12 h-12 rounded-xl object-cover border border-[#161616] shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-extrabold text-[#161616] truncate">
+                                      {item.title}
+                                    </div>
+                                    <div className="text-[11px] text-[#475467] truncate">
+                                      By {item.vendorName}
+                                    </div>
+                                    <span className="text-[11px] font-bold text-[#b8357c]">
+                                      {item.isFree ? "Free Idea" : `${money(item.price)} / pc`}
+                                    </span>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!item.isFree && item.price > 0) {
+                                      updateCurrentEvent((e) => ({
+                                        ...e,
+                                        souv: { ...e.souv, unit: item.price },
+                                      }))
+                                      triggerToast(`Applied ${item.title} (${money(item.price)}/pc)`)
+                                    } else {
+                                      triggerToast(`Saved idea: ${item.title}`)
+                                    }
+                                  }}
+                                  className="pf-action-dark shrink-0"
+                                >
+                                  {item.isFree ? "Use Idea" : "Select"}
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                   ) : null}
                 </div>
@@ -3371,39 +3969,17 @@ export default function PlanforiWebApp() {
               {state.tab === "website" ? (
                 (() => {
                   const theme = EVENT_WEBSITE_THEMES[currentEvent.cat] ?? EVENT_WEBSITE_THEMES.Wedding
-                  const fallbackSlug =
-                    currentEvent.name
-                      .toLowerCase()
-                      .replace(/[^a-z0-9]+/g, "-")
-                      .replace(/^-|-$/g, "") || `event-${currentEvent.id}`
-                  const site: EventWebsiteConfig = {
-                    subdomain: currentEvent.website?.subdomain || fallbackSlug,
-                    coupleNames: currentEvent.website?.coupleNames || currentEvent.name,
-                    headline: currentEvent.website?.headline || theme.defaultHeadline,
-                    welcomeMessage: currentEvent.website?.welcomeMessage || theme.defaultMessage,
-                    dressCode: currentEvent.website?.dressCode || theme.defaultDressCode,
-                    venueAddress: currentEvent.website?.venueAddress || currentEvent.loc,
-                    heroImageUrl: currentEvent.website?.heroImageUrl || "/celebration-editorial.png",
-                    storyTitle: currentEvent.website?.storyTitle || "Our Love Story",
-                    storyText:
-                      currentEvent.website?.storyText ||
-                      "From our very first conversation to this unforgettable day, we cannot wait to celebrate surrounded by family and friends.",
-                    storyImageUrl: currentEvent.website?.storyImageUrl || "/partyhub-matching.png",
-                    galleryUrls: currentEvent.website?.galleryUrls || ["/celebration-editorial.png"],
-                    primaryColor: currentEvent.website?.primaryColor || theme.bg,
-                    accentColor: currentEvent.website?.accentColor || theme.accent,
-                    surfaceColor: currentEvent.website?.surfaceColor || "#fdf4e8",
-                    schedule: currentEvent.website?.schedule || theme.schedule,
-                    showStory: currentEvent.website?.showStory ?? true,
-                    showGallery: currentEvent.website?.showGallery ?? true,
-                    showRsvp: currentEvent.website?.showRsvp ?? true,
-                    showRegistry: currentEvent.website?.showRegistry ?? true,
-                  }
-                  const cleanSlug =
-                    site.subdomain
-                      .toLowerCase()
-                      .replace(/[^a-z0-9-]+/g, "-")
-                      .replace(/^-|-$/g, "") || fallbackSlug
+                  const site = normalizeWebsiteConfig(currentEvent.website, {
+                    name: currentEvent.name,
+                    loc: currentEvent.loc,
+                    headline: theme.defaultHeadline,
+                    welcomeMessage: theme.defaultMessage,
+                    dressCode: theme.defaultDressCode,
+                    primaryColor: theme.bg,
+                    accentColor: theme.accent,
+                    schedule: theme.schedule,
+                  })
+                  const cleanSlug = site.subdomain
                   const subdomainUrl = `https://${cleanSlug}.planfori.com`
                   const localLivePath = `/e/${cleanSlug}`
 
@@ -3414,33 +3990,42 @@ export default function PlanforiWebApp() {
                     }))
                   }
 
+                  const moveItem = <T,>(arr: T[], idx: number, dir: -1 | 1): T[] => {
+                    const next = [...arr]
+                    const j = idx + dir
+                    if (j < 0 || j >= next.length) return next
+                    ;[next[idx], next[j]] = [next[j], next[idx]]
+                    return next
+                  }
+
                   return (
                     <div className="grid lg:grid-cols-12 gap-6 max-w-6xl mx-auto items-start">
-                      {/* Customizer Panel */}
+                      {/* Host-Only Website Studio */}
                       <div className="lg:col-span-5 pf-card space-y-4">
                         <div className="flex items-center justify-between gap-2">
                           <div>
-                            <h2 className="text-lg font-extrabold text-[#161616]">Website Builder</h2>
-                            <p className="text-xs text-[#475467]">Customize your public site &amp; live preview</p>
+                            <h2 className="text-lg font-extrabold text-[#161616]">Host Website Studio</h2>
+                            <p className="text-xs text-[#475467]">Customize your guest site — guests only see the live view</p>
                           </div>
                           <span className="pf-chip pf-chip-pink">{currentEvent.cat}</span>
                         </div>
 
                         {/* Segmented Builder Tabs */}
-                        <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[#fdf4e8] border border-[#161616]">
+                        <div className="flex flex-wrap gap-1 p-1.5 rounded-2xl bg-[#fdf4e8] border border-[#161616]">
                           {(
                             [
-                              ["basics", "Basics & URL"],
-                              ["story", "Story & Theme"],
-                              ["gallery", "Gallery & QR"],
+                              ["basics", "Basics"],
+                              ["look", "Look"],
+                              ["content", "Content"],
                               ["sections", "Sections"],
+                              ["gallery", "Gallery & QR"],
                             ] as const
                           ).map(([key, label]) => (
                             <button
                               key={key}
                               type="button"
                               onClick={() => setWebsiteEditorTab(key)}
-                              className={`flex-1 min-w-[90px] py-2 px-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
+                              className={`flex-1 min-w-[68px] py-2 px-2 rounded-xl text-[11px] font-extrabold cursor-pointer transition-all ${
                                 websiteEditorTab === key
                                   ? "bg-[#161616] text-[#ffadd9] shadow-sm"
                                   : "text-[#161616] hover:bg-white/70"
@@ -3453,7 +4038,6 @@ export default function PlanforiWebApp() {
 
                         {websiteEditorTab === "basics" ? (
                           <div className="space-y-3.5 pf-fade-in">
-                            {/* Subdomain URL */}
                             <div>
                               <label className="pf-label">Custom Subdomain URL</label>
                               <div className="flex items-center rounded-xl border-[1.5px] border-[#cbd2df] bg-white overflow-hidden focus-within:border-[#161616] focus-within:shadow-[0_0_0_3.5px_rgba(255,173,217,0.55)]">
@@ -3486,7 +4070,7 @@ export default function PlanforiWebApp() {
                                     rel="noopener noreferrer"
                                     className="pf-action-pink inline-flex items-center gap-1"
                                   >
-                                    <ExternalLink size={12} /> Open Live
+                                    <ExternalLink size={12} /> Open Guest Site
                                   </a>
                                 </div>
                               </div>
@@ -3498,8 +4082,186 @@ export default function PlanforiWebApp() {
                                 className="pf-input mb-0"
                                 value={site.coupleNames}
                                 onChange={(e) => patchSite({ coupleNames: e.target.value })}
-                                placeholder="e.g. Tola & Femi"
+                                placeholder="e.g. Tomi & Dayo"
                               />
+                            </div>
+
+                            <label className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold text-[#161616] cursor-pointer">
+                              <span>Botanical Floral Corners</span>
+                              <input
+                                type="checkbox"
+                                className="w-4 h-4 accent-[#e0559f]"
+                                checked={site.showFlorals}
+                                onChange={(e) => patchSite({ showFlorals: e.target.checked })}
+                              />
+                            </label>
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="pf-label">Start Time</label>
+                                <input
+                                  type="time"
+                                  className="pf-input mb-0"
+                                  value={site.startTime}
+                                  onChange={(e) => patchSite({ startTime: e.target.value })}
+                                />
+                              </div>
+                              <div>
+                                <label className="pf-label">Hashtag</label>
+                                <input
+                                  className="pf-input mb-0"
+                                  value={site.hashtag}
+                                  onChange={(e) => patchSite({ hashtag: e.target.value })}
+                                  placeholder="#TolaAndFemi"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="pf-label">Opening Tagline</label>
+                              <input
+                                className="pf-input mb-0"
+                                value={site.headline}
+                                onChange={(e) => patchSite({ headline: e.target.value })}
+                                placeholder="We are getting married"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="pf-label">Welcome Message</label>
+                              <textarea
+                                className="pf-input mb-0"
+                                value={site.welcomeMessage}
+                                onChange={(e) => patchSite({ welcomeMessage: e.target.value })}
+                              />
+                            </div>
+
+                            <div className="grid sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="pf-label">Venue Address</label>
+                                <input
+                                  className="pf-input mb-0"
+                                  value={site.venueAddress}
+                                  onChange={(e) => patchSite({ venueAddress: e.target.value })}
+                                />
+                              </div>
+                              <div>
+                                <label className="pf-label">Dress Code Summary</label>
+                                <input
+                                  className="pf-input mb-0"
+                                  value={site.dressCode}
+                                  onChange={(e) => patchSite({ dressCode: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {websiteEditorTab === "look" ? (
+                          <div className="space-y-4 pf-fade-in">
+                            <div>
+                              <label className="pf-label">Editorial Colour Themes</label>
+                              <div className="flex flex-wrap gap-1.5 mb-3">
+                                {Object.entries(WEBSITE_THEMES).map(([label, t]) => (
+                                  <button
+                                    key={label}
+                                    type="button"
+                                    onClick={() =>
+                                      patchSite({
+                                        primaryColor: t.primary,
+                                        accentColor: t.accent,
+                                        surfaceColor: t.surface,
+                                        inkColor: t.ink,
+                                      })
+                                    }
+                                    className="px-3 py-1.5 rounded-full border border-[#161616] bg-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 hover:bg-[#fdf4e8]"
+                                  >
+                                    <span className="w-3 h-3 rounded-full" style={{ background: t.primary }} />
+                                    <span className="w-3 h-3 rounded-full" style={{ background: t.accent }} />
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-4 gap-2">
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Primary
+                                  <input
+                                    type="color"
+                                    value={site.primaryColor}
+                                    onChange={(e) => patchSite({ primaryColor: e.target.value })}
+                                    className="w-full h-9 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Accent
+                                  <input
+                                    type="color"
+                                    value={site.accentColor}
+                                    onChange={(e) => patchSite({ accentColor: e.target.value })}
+                                    className="w-full h-9 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Background
+                                  <input
+                                    type="color"
+                                    value={site.surfaceColor}
+                                    onChange={(e) => patchSite({ surfaceColor: e.target.value })}
+                                    className="w-full h-9 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                                <label className="text-[11px] font-bold text-[#475467]">
+                                  Text
+                                  <input
+                                    type="color"
+                                    value={site.inkColor}
+                                    onChange={(e) => patchSite({ inkColor: e.target.value })}
+                                    className="w-full h-9 rounded-xl border border-[#161616] cursor-pointer mt-1"
+                                  />
+                                </label>
+                              </div>
+                            </div>
+
+                            <label className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold text-[#161616] cursor-pointer">
+                              <span>Botanical Floral Corners</span>
+                              <input
+                                type="checkbox"
+                                className="w-4 h-4 accent-[#e0559f]"
+                                checked={site.showFlorals}
+                                onChange={(e) => patchSite({ showFlorals: e.target.checked })}
+                              />
+                            </label>
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="pf-label">Cover Layout</label>
+                                <select
+                                  className="pf-input mb-0"
+                                  value={site.heroLayout}
+                                  onChange={(e) => {
+                                    const v = e.target.value
+                                    patchSite({
+                                      heroLayout:
+                                        v === "split" ? "split" : v === "full" ? "full" : "editorial",
+                                    })
+                                  }}
+                                >
+                                  <option value="editorial">Warm Cream Editorial</option>
+                                  <option value="full">Full Editorial Cover</option>
+                                  <option value="split">Split 50/50 Cover</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="pf-label">Corner Radius ({site.radius}px)</label>
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={32}
+                                  value={site.radius}
+                                  onChange={(e) => patchSite({ radius: Number(e.target.value) })}
+                                  className="w-full accent-[#e0559f] mt-3"
+                                />
+                              </div>
                             </div>
 
                             <div>
@@ -3516,7 +4278,7 @@ export default function PlanforiWebApp() {
                                   className="pf-input mb-0 flex-1"
                                   value={site.heroImageUrl}
                                   onChange={(e) => patchSite({ heroImageUrl: e.target.value })}
-                                  placeholder="Paste image URL or upload..."
+                                  placeholder="Image URL or upload..."
                                 />
                                 <label className="px-3.5 py-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
                                   Upload
@@ -3532,149 +4294,279 @@ export default function PlanforiWebApp() {
                               </div>
                             </div>
 
-                            <div>
-                              <label className="pf-label">Headline</label>
-                              <input
-                                className="pf-input mb-0"
-                                value={site.headline}
-                                onChange={(e) => patchSite({ headline: e.target.value })}
-                                placeholder="Join Us as We Say I Do"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="pf-label">Welcome Message</label>
-                              <textarea
-                                className="pf-input mb-0"
-                                value={site.welcomeMessage}
-                                onChange={(e) => patchSite({ welcomeMessage: e.target.value })}
-                                placeholder="Warm welcome note for your guests..."
-                              />
-                            </div>
-
-                            <div className="grid sm:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-3 gap-2">
                               <div>
-                                <label className="pf-label">Venue Address</label>
-                                <input
-                                  className="pf-input mb-0"
-                                  value={site.venueAddress}
-                                  onChange={(e) => patchSite({ venueAddress: e.target.value })}
-                                />
+                                <label className="pf-label">Script Font</label>
+                                <select
+                                  className="pf-input mb-0 text-xs"
+                                  value={site.scriptFont}
+                                  onChange={(e) => patchSite({ scriptFont: e.target.value })}
+                                >
+                                  {WEBSITE_FONTS.script.map((f) => (
+                                    <option key={f} value={f}>{f}</option>
+                                  ))}
+                                </select>
                               </div>
                               <div>
-                                <label className="pf-label">Dress Code</label>
-                                <input
-                                  className="pf-input mb-0"
-                                  value={site.dressCode}
-                                  onChange={(e) => patchSite({ dressCode: e.target.value })}
-                                />
+                                <label className="pf-label">Heading Font</label>
+                                <select
+                                  className="pf-input mb-0 text-xs"
+                                  value={site.headFont}
+                                  onChange={(e) => patchSite({ headFont: e.target.value })}
+                                >
+                                  {WEBSITE_FONTS.head.map((f) => (
+                                    <option key={f} value={f}>{f}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="pf-label">Body Font</label>
+                                <select
+                                  className="pf-input mb-0 text-xs"
+                                  value={site.bodyFont}
+                                  onChange={(e) => patchSite({ bodyFont: e.target.value })}
+                                >
+                                  {WEBSITE_FONTS.body.map((f) => (
+                                    <option key={f} value={f}>{f}</option>
+                                  ))}
+                                </select>
                               </div>
                             </div>
                           </div>
                         ) : null}
 
-                        {websiteEditorTab === "story" ? (
-                          <div className="space-y-4 pf-fade-in">
-                            {/* Colors */}
-                            <div>
-                              <label className="pf-label">Theme Palette Presets</label>
-                              <div className="flex flex-wrap gap-1.5 mb-3">
-                                {[
-                                  ["Rose & Ink", "#161616", "#ffadd9", "#fdf4e8"],
-                                  ["Gold & Plum", "#3b152a", "#e9c27b", "#fdf4e8"],
-                                  ["Emerald", "#17243A", "#36A875", "#f4fbf7"],
-                                  ["Sunset", "#1f2937", "#ff9600", "#fff8f0"],
-                                ].map(([label, p, a, s]) => (
-                                  <button
-                                    key={label}
-                                    type="button"
-                                    onClick={() => patchSite({ primaryColor: p, accentColor: a, surfaceColor: s })}
-                                    className="px-3 py-1.5 rounded-full border border-[#161616] bg-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 hover:bg-[#fdf4e8]"
-                                  >
-                                    <span className="w-3 h-3 rounded-full" style={{ background: p }} />
-                                    <span className="w-3 h-3 rounded-full" style={{ background: a }} />
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="grid grid-cols-3 gap-2.5">
-                                <label className="text-[11px] font-bold text-[#475467]">
-                                  Primary
-                                  <input
-                                    type="color"
-                                    value={site.primaryColor}
-                                    onChange={(e) => patchSite({ primaryColor: e.target.value })}
-                                    className="w-full h-10 rounded-xl border border-[#161616] cursor-pointer mt-1"
-                                  />
-                                </label>
-                                <label className="text-[11px] font-bold text-[#475467]">
-                                  Accent
-                                  <input
-                                    type="color"
-                                    value={site.accentColor}
-                                    onChange={(e) => patchSite({ accentColor: e.target.value })}
-                                    className="w-full h-10 rounded-xl border border-[#161616] cursor-pointer mt-1"
-                                  />
-                                </label>
-                                <label className="text-[11px] font-bold text-[#475467]">
-                                  Surface
-                                  <input
-                                    type="color"
-                                    value={site.surfaceColor}
-                                    onChange={(e) => patchSite({ surfaceColor: e.target.value })}
-                                    className="w-full h-10 rounded-xl border border-[#161616] cursor-pointer mt-1"
-                                  />
-                                </label>
-                              </div>
+                        {websiteEditorTab === "content" ? (
+                          <div className="space-y-4 max-h-[560px] overflow-y-auto pr-1 pf-fade-in">
+                            <div className="p-3 rounded-2xl bg-[#fdf4e8] border border-[#161616] space-y-2.5">
+                              <label className="flex items-center justify-between text-xs font-extrabold text-[#161616] cursor-pointer">
+                                <span>Wax-Seal Envelope Invitation</span>
+                                <input
+                                  type="checkbox"
+                                  className="w-4 h-4 accent-[#e0559f]"
+                                  checked={site.envelope}
+                                  onChange={(e) => patchSite({ envelope: e.target.checked })}
+                                />
+                              </label>
+                              <input
+                                className="pf-input mb-0"
+                                placeholder="Families line..."
+                                value={site.families}
+                                onChange={(e) => patchSite({ families: e.target.value })}
+                              />
+                              <input
+                                className="pf-input mb-0"
+                                placeholder="Invitation wording..."
+                                value={site.inviteText}
+                                onChange={(e) => patchSite({ inviteText: e.target.value })}
+                              />
                             </div>
 
-                            {/* Love Story / Event Story */}
-                            <div className="space-y-3 pt-2 border-t border-[#E4E7EC]">
-                              <div>
-                                <label className="pf-label">Story Section Title</label>
-                                <input
-                                  className="pf-input mb-0"
-                                  value={site.storyTitle}
-                                  onChange={(e) => patchSite({ storyTitle: e.target.value })}
-                                />
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <label className="pf-label mb-0">Our Story Cards ({site.storyCards.length})</label>
+                                <button
+                                  type="button"
+                                  className="pf-action-dark"
+                                  onClick={() =>
+                                    patchSite({
+                                      storyCards: [...site.storyCards, { title: "New chapter", text: "Write a short memory..." }],
+                                    })
+                                  }
+                                >
+                                  + Add Card
+                                </button>
                               </div>
-                              <div>
-                                <label className="pf-label">Love Story / Event Story</label>
-                                <textarea
-                                  className="pf-input mb-0"
-                                  value={site.storyText}
-                                  onChange={(e) => patchSite({ storyText: e.target.value })}
-                                />
-                              </div>
-                              <div>
-                                <label className="pf-label">Story Photo</label>
-                                <div className="flex gap-2 items-center">
-                                  {site.storyImageUrl ? (
-                                    <img
-                                      src={site.storyImageUrl}
-                                      alt="Story preview"
-                                      className="w-11 h-11 rounded-xl object-cover border border-[#161616] shrink-0"
-                                    />
-                                  ) : null}
-                                  <input
-                                    className="pf-input mb-0 flex-1"
-                                    value={site.storyImageUrl}
-                                    onChange={(e) => patchSite({ storyImageUrl: e.target.value })}
-                                    placeholder="Story photo URL..."
-                                  />
-                                  <label className="px-3.5 py-3 rounded-xl border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
-                                    Upload
+                              {site.storyCards.map((sc, idx) => (
+                                <div key={idx} className="p-2.5 rounded-xl border border-[#161616]/25 bg-white space-y-1.5">
+                                  <div className="flex gap-1.5 items-center">
                                     <input
-                                      type="file"
-                                      accept="image/*"
-                                      className="hidden"
+                                      className="pf-input mb-0 flex-1"
+                                      value={sc.title}
                                       onChange={(e) =>
-                                        readImageFile(e.target.files?.[0], (url) => patchSite({ storyImageUrl: url }))
+                                        patchSite({
+                                          storyCards: site.storyCards.map((item, i) =>
+                                            i === idx ? { ...item, title: e.target.value } : item
+                                          ),
+                                        })
                                       }
                                     />
-                                  </label>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        patchSite({ storyCards: site.storyCards.filter((_, i) => i !== idx) })
+                                      }
+                                      className="p-1.5 text-[#D92D20] cursor-pointer"
+                                      aria-label="Remove story card"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    className="pf-input mb-0"
+                                    value={sc.text}
+                                    onChange={(e) =>
+                                      patchSite({
+                                        storyCards: site.storyCards.map((item, i) =>
+                                          i === idx ? { ...item, text: e.target.value } : item
+                                        ),
+                                      })
+                                    }
+                                  />
                                 </div>
+                              ))}
+                            </div>
+
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <label className="pf-label mb-0">Dress Code Swatches ({site.swatches.length})</label>
+                                <button
+                                  type="button"
+                                  className="pf-action-dark"
+                                  onClick={() =>
+                                    patchSite({
+                                      swatches: [...site.swatches, { name: "Gold", color: "#c79a52" }],
+                                    })
+                                  }
+                                >
+                                  + Swatch
+                                </button>
                               </div>
+                              <div className="space-y-1.5">
+                                {site.swatches.map((sw, idx) => (
+                                  <div key={idx} className="flex items-center gap-2">
+                                    <input
+                                      type="color"
+                                      value={sw.color}
+                                      onChange={(e) =>
+                                        patchSite({
+                                          swatches: site.swatches.map((item, i) =>
+                                            i === idx ? { ...item, color: e.target.value } : item
+                                          ),
+                                        })
+                                      }
+                                      className="w-10 h-10 rounded-lg border border-[#161616] cursor-pointer shrink-0"
+                                    />
+                                    <input
+                                      className="pf-input mb-0 flex-1"
+                                      value={sw.name}
+                                      onChange={(e) =>
+                                        patchSite({
+                                          swatches: site.swatches.map((item, i) =>
+                                            i === idx ? { ...item, name: e.target.value } : item
+                                          ),
+                                        })
+                                      }
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        patchSite({ swatches: site.swatches.filter((_, i) => i !== idx) })
+                                      }
+                                      className="p-1.5 text-[#D92D20] cursor-pointer"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                              <textarea
+                                className="pf-input mb-0"
+                                placeholder="Aso-ebi details (leave blank to hide)..."
+                                value={site.asoebi}
+                                onChange={(e) => patchSite({ asoebi: e.target.value })}
+                              />
+                            </div>
+
+                            <div className="p-3 rounded-2xl bg-[#fdf4e8] border border-[#161616] space-y-2">
+                              <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616]">
+                                Guest RSVP Options
+                              </div>
+                              <div>
+                                <label className="pf-label">Reply-by Date</label>
+                                <input
+                                  type="date"
+                                  className="pf-input mb-0"
+                                  value={site.rsvpBy}
+                                  onChange={(e) => patchSite({ rsvpBy: e.target.value })}
+                                />
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 pt-1">
+                                {(
+                                  [
+                                    ["askPlusOne", "Plus One"],
+                                    ["askAsoebi", "Aso-ebi"],
+                                    ["askMeal", "Meal Choice"],
+                                  ] as const
+                                ).map(([k, lbl]) => (
+                                  <label key={k} className="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      className="accent-[#e0559f]"
+                                      checked={site[k]}
+                                      onChange={(e) => patchSite({ [k]: e.target.checked })}
+                                    />
+                                    {lbl}
+                                  </label>
+                                ))}
+                              </div>
+                              {site.askMeal ? (
+                                <input
+                                  className="pf-input mb-0"
+                                  placeholder="Meal options (comma separated)"
+                                  value={site.meals}
+                                  onChange={(e) => patchSite({ meals: e.target.value })}
+                                />
+                              ) : null}
+                            </div>
+
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <label className="pf-label mb-0">Guest FAQs ({site.faqs.length})</label>
+                                <button
+                                  type="button"
+                                  className="pf-action-dark"
+                                  onClick={() =>
+                                    patchSite({ faqs: [...site.faqs, { q: "New question?", a: "Answer here." }] })
+                                  }
+                                >
+                                  + Add FAQ
+                                </button>
+                              </div>
+                              {site.faqs.map((fq, idx) => (
+                                <div key={idx} className="p-2.5 rounded-xl border border-[#161616]/25 bg-white space-y-1.5">
+                                  <div className="flex gap-1.5 items-center">
+                                    <input
+                                      className="pf-input mb-0 flex-1"
+                                      value={fq.q}
+                                      onChange={(e) =>
+                                        patchSite({
+                                          faqs: site.faqs.map((item, i) =>
+                                            i === idx ? { ...item, q: e.target.value } : item
+                                          ),
+                                        })
+                                      }
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => patchSite({ faqs: site.faqs.filter((_, i) => i !== idx) })}
+                                      className="p-1.5 text-[#D92D20] cursor-pointer"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                  <input
+                                    className="pf-input mb-0"
+                                    value={fq.a}
+                                    onChange={(e) =>
+                                      patchSite({
+                                        faqs: site.faqs.map((item, i) =>
+                                          i === idx ? { ...item, a: e.target.value } : item
+                                        ),
+                                      })
+                                    }
+                                  />
+                                </div>
+                              ))}
                             </div>
                           </div>
                         ) : null}
@@ -3686,7 +4578,7 @@ export default function PlanforiWebApp() {
                               coupleNames={site.coupleNames}
                               eventDate={formatDate(currentEvent.date)}
                               subdomainUrl={subdomainUrl}
-                              localPath={localLivePath}
+                              galleryLocalPath={`/g/${cleanSlug}`}
                               accentColor={site.accentColor}
                               onToast={triggerToast}
                             />
@@ -3789,33 +4681,47 @@ export default function PlanforiWebApp() {
                         ) : null}
 
                         {websiteEditorTab === "sections" ? (
-                          <div className="space-y-2.5 pf-fade-in">
+                          <div className="space-y-2 pf-fade-in">
                             <p className="text-xs text-[#475467]">
-                              Choose which sections appear on your live event website.
+                              Show, hide, and reorder sections on your guest website.
                             </p>
-                            {(
-                              [
-                                ["showStory", "Love Story / Event Story", "Share your journey and story photo"],
-                                ["showGallery", "Digital Occasion Gallery", "Let guests view & upload live occasion photos"],
-                                ["showRsvp", "Guest RSVP Form", "Collect attendance confirmations online"],
-                                ["showRegistry", "Gift Registry & Account Details", "Receive gifts & direct transfers from guests"],
-                              ] as const
-                            ).map(([key, label, desc]) => (
-                              <label
-                                key={key}
-                                className="flex items-start justify-between gap-3 p-3 rounded-xl border border-[#161616] bg-[#fdf4e8] cursor-pointer"
+                            {site.sections.map(([secKey, enabled], idx) => (
+                              <div
+                                key={secKey}
+                                className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#161616] bg-[#fdf4e8]"
                               >
-                                <div>
-                                  <div className="text-xs font-extrabold text-[#161616]">{label}</div>
-                                  <div className="text-[11px] text-[#475467]">{desc}</div>
+                                <label className="flex items-center gap-2 text-xs font-extrabold text-[#161616] cursor-pointer flex-1">
+                                  <input
+                                    type="checkbox"
+                                    className="w-4 h-4 accent-[#e0559f]"
+                                    checked={enabled}
+                                    onChange={(e) =>
+                                      patchSite({
+                                        sections: site.sections.map((pair, i) =>
+                                          i === idx ? [pair[0], e.target.checked] : pair
+                                        ),
+                                      })
+                                    }
+                                  />
+                                  {SECTION_LABELS[secKey]}
+                                </label>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => patchSite({ sections: moveItem(site.sections, idx, -1) })}
+                                    className="px-2 py-1 rounded-lg border border-[#161616] bg-white text-[10px] font-bold cursor-pointer"
+                                  >
+                                    Up
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => patchSite({ sections: moveItem(site.sections, idx, 1) })}
+                                    className="px-2 py-1 rounded-lg border border-[#161616] bg-white text-[10px] font-bold cursor-pointer"
+                                  >
+                                    Down
+                                  </button>
                                 </div>
-                                <input
-                                  type="checkbox"
-                                  className="mt-0.5 w-4 h-4 accent-[#e0559f]"
-                                  checked={site[key]}
-                                  onChange={(e) => patchSite({ [key]: e.target.checked })}
-                                />
-                              </label>
+                              </div>
                             ))}
                           </div>
                         ) : null}
@@ -3867,6 +4773,22 @@ export default function PlanforiWebApp() {
                           className="relative p-8 sm:p-10 text-center overflow-hidden"
                           style={{ background: site.primaryColor, color: "#ffffff" }}
                         >
+                          {site.showFlorals ? (
+                            <>
+                              <BotanicalCorner
+                                primaryColor={site.primaryColor}
+                                accentColor={site.accentColor}
+                                position="top-left"
+                                className="w-28 h-28 absolute top-0 left-0 z-10 opacity-90"
+                              />
+                              <BotanicalCorner
+                                primaryColor={site.primaryColor}
+                                accentColor={site.accentColor}
+                                position="top-right"
+                                className="w-28 h-28 absolute top-0 right-0 z-10 opacity-90"
+                              />
+                            </>
+                          ) : null}
                           {site.heroImageUrl ? (
                             <img
                               src={site.heroImageUrl}
@@ -3875,13 +4797,8 @@ export default function PlanforiWebApp() {
                             />
                           ) : null}
                           <div className="relative z-10">
-                            <span
-                              className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider mb-3"
-                              style={{ background: site.accentColor, color: "#161616" }}
-                            >
-                              {theme.badge}
-                            </span>
-                            <h2 className="pf-disp-title text-3xl sm:text-5xl text-white">
+                            <IntertwinedHeartsCrest color={site.accentColor} />
+                            <h2 className="pf-disp-title text-3xl sm:text-5xl text-white mt-1">
                               {site.coupleNames}
                             </h2>
                             <p
@@ -3893,6 +4810,13 @@ export default function PlanforiWebApp() {
                             <p className="text-xs sm:text-sm opacity-90 max-w-md mx-auto mt-3">
                               {site.welcomeMessage}
                             </p>
+                            <div className="mt-4">
+                              <EventCountdown
+                                dateStr={currentEvent.date}
+                                accentColor={site.accentColor}
+                                compact
+                              />
+                            </div>
                             <div className="flex flex-wrap justify-center gap-2.5 mt-5 text-xs font-bold">
                               <span className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-sm">
                                 {formatDate(currentEvent.date)}
@@ -3907,7 +4831,30 @@ export default function PlanforiWebApp() {
                           </div>
                         </div>
 
-                        <div className="p-6 space-y-5" style={{ background: site.surfaceColor }}>
+                        <div className="p-6 space-y-6" style={{ background: site.surfaceColor }}>
+                          {site.envelope ? (
+                            <div className="py-2">
+                              <WaxSealEnvelope
+                                coupleNames={site.coupleNames}
+                                initials={site.coupleNames
+                                  .split(/&|and|\s+/)
+                                  .filter(Boolean)
+                                  .slice(0, 2)
+                                  .map((w) => w[0]?.toUpperCase() || "")
+                                  .join(" & ")}
+                                families={site.families}
+                                inviteText={site.inviteText}
+                                dateText={formatDate(currentEvent.date)}
+                                venueAddress={site.venueAddress}
+                                primaryColor={site.primaryColor}
+                                accentColor={site.accentColor}
+                                scriptFont={site.scriptFont}
+                                headFont={site.headFont}
+                                radiusPx={`${site.radius}px`}
+                                showFlorals={site.showFlorals}
+                              />
+                            </div>
+                          ) : null}
                           {site.showStory ? (
                             <div className="p-4 rounded-2xl bg-white border border-[#161616] grid sm:grid-cols-3 gap-4 items-center">
                               {site.storyImageUrl ? (
@@ -4485,6 +5432,178 @@ export default function PlanforiWebApp() {
             </div>
           </div>
         </div>
+      ) : null}
+      {/* Vendor Portfolio, Souvenirs & Ratings Modal */}
+      {activeVendorId ? (
+        (() => {
+          const v = vendorCatalog.find((item) => item.id === activeVendorId)
+          if (!v) return null
+          const stats = vendorRatingStats(v)
+          return (
+            <div
+              className="pf-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setActiveVendorId(null)}
+            >
+              <div
+                className="pf-modal-card max-w-2xl max-h-[88vh] overflow-y-auto space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="pf-chip pf-chip-pink mb-1">{v.cat}</span>
+                    <h3 className="text-xl font-extrabold text-[#161616]">{v.name}</h3>
+                    <p className="text-xs text-[#475467]">
+                      {v.loc} · Starting from {money(vp(v.basePrice))} ·{" "}
+                      <b className="text-[#161616]">★ {stats.avg}</b> ({stats.count}{" "}
+                      {stats.count === 1 ? "review" : "reviews"})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveVendorId(null)}
+                    className="text-[#475467] cursor-pointer"
+                    aria-label="Close"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#161616] leading-relaxed">{v.bio}</p>
+
+                {/* Works Gallery */}
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616] mb-2">
+                    Portfolio Works ({v.works.length})
+                  </div>
+                  {v.works.length === 0 ? (
+                    <p className="text-xs text-[#475467]">No portfolio media uploaded yet.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {v.works.map((w) => (
+                        <div key={w.id} className="rounded-xl overflow-hidden border border-[#161616] bg-white">
+                          {w.type === "video" ? (
+                            <video src={w.url} controls className="w-full h-32 object-cover bg-black" />
+                          ) : (
+                            <img src={w.url} alt={w.caption || v.name} className="w-full h-32 object-cover" />
+                          )}
+                          {w.caption ? (
+                            <div className="px-2.5 py-1.5 text-[11px] font-bold text-[#161616] truncate">
+                              {w.caption}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Vendor Souvenirs */}
+                {v.souvenirs.length > 0 ? (
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616] mb-2">
+                      Souvenirs &amp; Free Ideas ({v.souvenirs.length})
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {v.souvenirs.map((s) => (
+                        <div key={s.id} className="p-2.5 rounded-xl bg-white border border-[#161616] flex items-center gap-2.5">
+                          <img
+                            src={s.imageUrl || "/partyhub-profile.png"}
+                            alt={s.title}
+                            className="w-10 h-10 rounded-lg object-cover border border-[#161616] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#161616] truncate">{s.title}</div>
+                            <div className="text-[11px] text-[#b8357c] font-bold">
+                              {s.isFree ? "Free Suggestion" : `${money(s.price)} / pc`}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Rate & Review */}
+                <div className="p-3.5 rounded-2xl bg-white border border-[#161616] space-y-2.5">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#161616]">
+                    Rate &amp; Review {v.name}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star)}
+                        className="p-1 cursor-pointer"
+                        aria-label={`Rate ${star} stars`}
+                      >
+                        <Star
+                          size={18}
+                          className={
+                            star <= reviewRating
+                              ? "text-[#e0559f] fill-[#e0559f]"
+                              : "text-[#CBD5E1]"
+                          }
+                        />
+                      </button>
+                    ))}
+                    <span className="text-xs font-bold text-[#475467] ml-2">{reviewRating} / 5</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      className="pf-input mb-0 flex-1"
+                      placeholder="Share your experience with this vendor..."
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="pf-btn pf-btn-primary shrink-0"
+                      onClick={() => {
+                        const review: VendorReview = {
+                          id: `vr_${Date.now()}`,
+                          author: state.profile?.name || state.email?.split("@")[0] || "Host",
+                          rating: reviewRating,
+                          comment: reviewComment.trim() || "Great service!",
+                          date: isoDate(new Date()),
+                        }
+                        setState((prev) => {
+                          const list =
+                            prev.vendorCatalog && prev.vendorCatalog.length > 0
+                              ? prev.vendorCatalog
+                              : buildDefaultVendorCatalog()
+                          return {
+                            ...prev,
+                            vendorCatalog: list.map((item) =>
+                              item.id === v.id
+                                ? { ...item, reviews: [review, ...item.reviews] }
+                                : item
+                            ),
+                          }
+                        })
+                        setReviewComment("")
+                        triggerToast("Rating submitted")
+                      }}
+                    >
+                      Submit
+                    </button>
+                  </div>
+                  {v.reviews.length > 0 ? (
+                    <div className="space-y-1.5 pt-2 max-h-36 overflow-y-auto">
+                      {v.reviews.map((r) => (
+                        <div key={r.id} className="text-xs text-[#475467] border-t border-[#F2F4F7] pt-1.5">
+                          <b className="text-[#161616]">{r.author}</b> · ★ {r.rating} — “{r.comment}”
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )
+        })()
       ) : null}
     </div>
   )
