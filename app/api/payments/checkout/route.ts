@@ -75,9 +75,9 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json({ ok: true, configured: true, ...init }, { status: 200 })
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Payment initialization failed." },
+      { error: "Unable to start payment right now. Please try again." },
       { status: 500 }
     )
   }

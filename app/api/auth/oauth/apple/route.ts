@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   if (!isAppleOAuthConfigured()) {
     return NextResponse.redirect(
       `${origin}/app?auth_notice=${encodeURIComponent(
-        "Sign in with Apple is not configured yet. Add APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, and APPLE_PRIVATE_KEY in .env to enable live Apple Sign-In."
+        "Apple sign-in is temporarily unavailable. Please use email or another sign-in option."
       )}`
     )
   }

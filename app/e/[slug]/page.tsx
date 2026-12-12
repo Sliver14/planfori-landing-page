@@ -1171,7 +1171,7 @@ export default function PublicEventWebsitePage() {
                       } catch {
                         // Fallback
                       }
-                      notify("Paystack ready — configure PAYSTACK_SECRET_KEY in .env for live cards.")
+                      notify("Online payment is temporarily unavailable. Please use bank transfer or try again shortly.")
                     }}
                     className="px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider text-white cursor-pointer inline-flex items-center gap-1.5"
                     style={{ background: "#f7a04c" }}

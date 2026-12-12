@@ -24,7 +24,7 @@ export async function POST(request: Request) {
         {
           ok: false,
           configured: false,
-          message: "Paystack is not configured in .env; cannot verify live transaction.",
+          message: "Online payment verification is temporarily unavailable.",
         },
         { status: 400 },
       )
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
     if (!verifyRes.ok || !verifyJson.status || verifyJson.data?.status !== "success") {
       return NextResponse.json(
-        { error: verifyJson.message || "Payment has not succeeded yet." },
+        { error: "Unable to confirm your payment yet. Please try again." },
         { status: 402 },
       )
     }
@@ -85,9 +85,9 @@ export async function POST(request: Request) {
       user: updatedUser,
       entitlements: resolvePlanEntitlements(updatedUser),
     })
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to verify upgrade." },
+      { error: "Unable to verify payment right now. Please try again." },
       { status: 500 },
     )
   }

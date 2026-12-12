@@ -42,21 +42,8 @@ export async function POST(request: Request) {
 
     const db = getDb()
     const [found] = await db.select().from(users).where(eq(users.email, email)).limit(1)
-    if (!found) {
-      return NextResponse.json({ error: "No account found for this email." }, { status: 401 })
-    }
-
-    if (!found.passwordHash) {
-      return NextResponse.json(
-        {
-          error: `This account uses ${found.authProvider.toUpperCase()} sign-in. Please continue with ${found.authProvider}.`,
-        },
-        { status: 400 },
-      )
-    }
-
-    if (!verifyPassword(password, found.passwordHash)) {
-      return NextResponse.json({ error: "Incorrect password." }, { status: 401 })
+    if (!found || !found.passwordHash || !verifyPassword(password, found.passwordHash)) {
+      return NextResponse.json({ error: "Invalid email or password." }, { status: 401 })
     }
 
     await setSessionCookie(found.id, found.email)
@@ -79,9 +66,9 @@ export async function POST(request: Request) {
       user,
       entitlements: resolvePlanEntitlements(user),
     })
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Sign-in failed." },
+      { error: "Unable to sign in right now. Please try again." },
       { status: 500 },
     )
   }

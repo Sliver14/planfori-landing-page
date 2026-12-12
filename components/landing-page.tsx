@@ -916,9 +916,8 @@ export default function LandingPage() {
       </main>
 
       <div
-        className={`pf-floating-dock ${
-          showFloatingDock ? "pf-floating-dock-visible" : "pf-floating-dock-hidden"
-        }`}
+        className={`pf-floating-dock ${showFloatingDock ? "pf-floating-dock-visible" : "pf-floating-dock-hidden"
+          }`}
         aria-label="Quick actions"
       >
         <Link
@@ -926,7 +925,7 @@ export default function LandingPage() {
           href="/app"
           style={{ padding: "10px 18px", fontSize: 13 }}
         >
-          Get Started Free →
+          Get Started Free
         </Link>
         <a
           className="lp-btn lp-btn-black"

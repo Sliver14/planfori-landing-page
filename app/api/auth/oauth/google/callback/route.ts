@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 
   if (!isGoogleOAuthConfigured() || !code || !state) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Invalid Google OAuth callback.")}`
+      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
     )
   }
 
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
 
   if (!expectedState || expectedState !== state) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("OAuth state verification failed.")}`
+      `${origin}/app?auth_error=${encodeURIComponent("Unable to verify sign-in request. Please try again.")}`
     )
   }
 
@@ -92,8 +92,9 @@ export async function GET(request: Request) {
 
     await setSessionCookie(user.id, user.email)
     return NextResponse.redirect(`${origin}/app?auth=google`)
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Google authentication failed."
-    return NextResponse.redirect(`${origin}/app?auth_error=${encodeURIComponent(msg)}`)
+  } catch {
+    return NextResponse.redirect(
+      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
+    )
   }
 }

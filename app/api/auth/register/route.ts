@@ -106,9 +106,9 @@ export async function POST(request: Request) {
       user,
       entitlements: resolvePlanEntitlements(user),
     })
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Registration failed." },
+      { error: "Unable to create account right now. Please try again." },
       { status: 500 },
     )
   }

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   if (!isGoogleOAuthConfigured()) {
     return NextResponse.redirect(
       `${origin}/app?auth_notice=${encodeURIComponent(
-        "Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env to enable live Google Sign-In."
+        "Google sign-in is temporarily unavailable. Please use email or another sign-in option."
       )}`
     )
   }

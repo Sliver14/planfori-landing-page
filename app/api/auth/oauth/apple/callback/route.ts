@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   if (!isAppleOAuthConfigured()) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Apple Sign-In is not configured.")}`
+      `${origin}/app?auth_error=${encodeURIComponent("Apple sign-in is temporarily unavailable.")}`
     )
   }
 
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
   if (!expectedState || expectedState !== state || !code) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Invalid Apple Sign-In state.")}`
+      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`
     )
   }
 
@@ -102,10 +102,10 @@ export async function POST(request: Request) {
 
     await setSessionCookie(user.id, user.email)
     return NextResponse.redirect(`${origin}/app?auth=apple`, { status: 303 })
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Apple authentication failed."
-    return NextResponse.redirect(`${origin}/app?auth_error=${encodeURIComponent(msg)}`, {
-      status: 303,
-    })
+  } catch {
+    return NextResponse.redirect(
+      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`,
+      { status: 303 }
+    )
   }
 }
