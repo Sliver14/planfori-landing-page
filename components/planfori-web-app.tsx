@@ -28,6 +28,7 @@ import {
   Heart,
   Home,
   Layers3,
+  Lock,
   LogOut,
   Mail,
   Mic,
@@ -38,6 +39,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   Shirt,
   SlidersHorizontal,
   Sparkles,
@@ -59,6 +61,16 @@ import {
   WaxSealEnvelope,
 } from "./wedding-stationery"
 import { uploadImageWithR2Fallback, uploadMediaWithR2Fallback } from "@/lib/storage/client-upload"
+import {
+  canAccessFeature,
+  PLANS,
+  PLAN_ORDER,
+  requiredPlanForFeature,
+  resolvePlanEntitlements,
+  type FeatureKey,
+  type PlanKey,
+  type PlanStatus,
+} from "@/lib/plans"
 import {
   type EventWebsiteConfig,
   SECTION_LABELS,
@@ -227,6 +239,11 @@ interface AppState {
   type: AccountType | null
   country: CountryCode
   email: string
+  authenticated?: boolean
+  authProvider?: string
+  plan?: PlanKey
+  planStatus?: PlanStatus
+  trialEndsAt?: string | null
   profile?: UserProfile
   vendorCatalog?: VendorProfile[]
   myVendorId?: string
@@ -829,9 +846,21 @@ export default function PlanforiWebApp() {
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   // Auth inputs
+  const [authMode, setAuthMode] = useState<"signup" | "signin">("signup")
+  const [nameInput, setNameInput] = useState("")
   const [emailInput, setEmailInput] = useState("")
   const [pwInput, setPwInput] = useState("")
   const [authErr, setAuthErr] = useState("")
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authNotice, setAuthNotice] = useState<string | null>(null)
+  const [oauthProviders, setOauthProviders] = useState({ google: false, apple: false })
+
+  // Plan & Upgrade modal
+  const [upgradeModal, setUpgradeModal] = useState<null | {
+    reason?: string
+    highlightPlan?: PlanKey
+  }>(null)
+  const [upgradeBusyPlan, setUpgradeBusyPlan] = useState<PlanKey | null>(null)
 
   // Wizard state
   const [wizData, setWizData] = useState({
@@ -900,24 +929,115 @@ export default function PlanforiWebApp() {
   const [souvImg, setSouvImg] = useState("")
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const queryPlan = params.get("plan") as PlanKey | null
+    const queryRef = params.get("ref")
+    const queryNotice = params.get("auth_notice")
+    const queryErr = params.get("auth_error")
+    const queryAuth = params.get("auth")
+
+    if (queryNotice) setAuthNotice(queryNotice)
+    if (queryErr) setAuthErr(queryErr)
+
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
-        setState(JSON.parse(saved))
+        const parsed = JSON.parse(saved) as AppState
+        setState((prev) => ({
+          ...prev,
+          ...parsed,
+          ...(queryPlan && !parsed.authenticated ? { plan: queryPlan } : {}),
+        }))
       } else {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""
         const lang = (navigator.language || "").toLowerCase()
-        if (tz.includes("Accra") || lang.includes("-gh")) {
-          setState((p) => ({ ...p, country: "GH" }))
-        } else if (tz.includes("Lagos") || lang.includes("-ng")) {
-          setState((p) => ({ ...p, country: "NG" }))
-        }
+        const detectedCountry: CountryCode =
+          tz.includes("Accra") || lang.includes("-gh") ? "GH" : "NG"
+        setState((p) => ({
+          ...p,
+          country: detectedCountry,
+          ...(queryPlan ? { plan: queryPlan, screen: "signup" } : {}),
+        }))
       }
     } catch {
       // Ignore storage errors
     } finally {
       setHydrated(true)
     }
+
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            authenticated?: boolean
+            user?: {
+              email: string
+              name?: string | null
+              avatarUrl?: string | null
+              authProvider?: string
+              accountType?: string
+              country?: string
+              plan?: PlanKey
+              planStatus?: PlanStatus
+              trialEndsAt?: string | null
+            } | null
+            providers?: { google: boolean; apple: boolean }
+          } | null
+        ) => {
+          if (data?.providers) setOauthProviders(data.providers)
+          if (data?.authenticated && data.user) {
+            const u = data.user
+            setState((prev) => ({
+              ...prev,
+              authenticated: true,
+              email: u.email,
+              authProvider: u.authProvider,
+              type: (u.accountType as AccountType) || prev.type || "ind",
+              country: (u.country as CountryCode) || prev.country,
+              plan: u.plan || prev.plan || "starter",
+              planStatus: u.planStatus || prev.planStatus || "trialing",
+              trialEndsAt: u.trialEndsAt ?? prev.trialEndsAt ?? null,
+              profile: {
+                ...(prev.profile ?? {}),
+                name: prev.profile?.name || u.name || undefined,
+                avatarUrl: prev.profile?.avatarUrl || u.avatarUrl || undefined,
+              },
+              screen:
+                prev.screen === "welcome" || prev.screen === "signup"
+                  ? "main"
+                  : prev.screen,
+            }))
+            if (queryAuth) {
+              setToastMsg(`Signed in with ${queryAuth.toUpperCase()}`)
+              setTimeout(() => setToastMsg(null), 2600)
+            }
+            if (queryPlan && queryRef) {
+              fetch("/api/billing/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reference: queryRef, plan: queryPlan }),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((ver: { ok?: boolean; user?: { plan: PlanKey; planStatus: PlanStatus } } | null) => {
+                  if (ver?.ok && ver.user) {
+                    setState((prev) => ({
+                      ...prev,
+                      plan: ver.user!.plan,
+                      planStatus: ver.user!.planStatus,
+                    }))
+                    setToastMsg(`Upgraded to ${PLANS[ver.user.plan].name}!`)
+                    setTimeout(() => setToastMsg(null), 3000)
+                  }
+                })
+                .catch(() => {})
+            }
+          } else if (queryNotice || queryErr) {
+            setState((prev) => ({ ...prev, screen: "signup" }))
+          }
+        }
+      )
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -1029,7 +1149,100 @@ export default function PlanforiWebApp() {
     }))
   }
 
+  const entitlements = useMemo(
+    () =>
+      resolvePlanEntitlements({
+        plan: state.plan,
+        planStatus: state.planStatus,
+        trialEndsAt: state.trialEndsAt,
+        accountType: state.type,
+      }),
+    [state.plan, state.planStatus, state.trialEndsAt, state.type]
+  )
+
+  const handlePlanCheckout = async (targetPlan: PlanKey) => {
+    if (targetPlan === "vendor_free") return
+    setUpgradeBusyPlan(targetPlan)
+    try {
+      const res = await fetch("/api/payments/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "subscription",
+          plan: targetPlan,
+          email: state.email || "host@planfori.com",
+          currency: state.country === "GH" ? "GHS" : "NGN",
+          origin: window.location.origin,
+        }),
+      })
+      const data = (await res.json()) as {
+        configured?: boolean
+        authorizationUrl?: string
+        message?: string
+      }
+      if (data.authorizationUrl) {
+        window.location.href = data.authorizationUrl
+        return
+      }
+      if (data.configured === false) {
+        setState((prev) => ({
+          ...prev,
+          plan: targetPlan,
+          planStatus: "trialing",
+          trialEndsAt:
+            prev.trialEndsAt || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+        }))
+        setUpgradeModal(null)
+        triggerToast(`Started 14-day ${PLANS[targetPlan].name} trial (Paystack demo mode)`)
+        return
+      }
+      triggerToast(data.message || "Could not start checkout")
+    } catch {
+      triggerToast("Network error starting checkout")
+    } finally {
+      setUpgradeBusyPlan(null)
+    }
+  }
+
+  const renderUpgradeGate = (feature: FeatureKey, title: string, desc: string) => {
+    const reqPlan = requiredPlanForFeature(feature)
+    const planDef = PLANS[reqPlan]
+    return (
+      <div className="pf-card max-w-xl mx-auto text-center py-10 px-6 space-y-4 bg-[#fdf4e8] pf-fade-in">
+        <div className="w-12 h-12 rounded-2xl bg-[#161616] text-[#ffadd9] inline-flex items-center justify-center mx-auto">
+          <Lock size={22} />
+        </div>
+        <div>
+          <span className="pf-chip pf-chip-pink mb-2">
+            {planDef.name} Feature · ${planDef.priceUsd}/mo
+          </span>
+          <h3 className="text-xl font-extrabold text-[#161616] mt-1">{title}</h3>
+          <p className="text-xs sm:text-sm text-[#475467] mt-1.5 max-w-md mx-auto leading-relaxed">
+            {desc}
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+          <button
+            type="button"
+            className="pf-btn pf-btn-primary pf-cta-float"
+            onClick={() => setUpgradeModal({ reason: desc, highlightPlan: reqPlan })}
+          >
+            <Crown size={15} /> Upgrade to {planDef.name} (${planDef.priceUsd}/mo)
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const startWizard = () => {
+    const maxEvents = entitlements.effectiveDefinition.maxEvents
+    if (maxEvents !== null && state.events.length >= maxEvents) {
+      setUpgradeModal({
+        reason: `Your ${entitlements.effectiveDefinition.name} plan includes up to ${maxEvents} active event(s). Upgrade to create more events.`,
+        highlightPlan: state.type === "pro" ? "planners" : "premium",
+      })
+      return
+    }
     if (state.type === "pro" && state.clients.length === 0) {
       triggerToast("Add a client first before creating a client event")
       setState((prev) => ({ ...prev, nav: "clients" }))
@@ -1164,9 +1377,33 @@ export default function PlanforiWebApp() {
             state.screen !== "signup" &&
             state.screen !== "type" &&
             state.screen !== "country" ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#fdf4e8] text-xs font-semibold">
-                {state.country === "GH" ? "Ghana · GHS" : "Nigeria · NGN"}
-              </span>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setUpgradeModal({
+                      highlightPlan:
+                        entitlements.effectivePlanKey === "starter"
+                          ? "premium"
+                          : entitlements.effectivePlanKey,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ffadd9] text-[#161616] text-[11px] font-extrabold cursor-pointer hover:opacity-90 transition"
+                >
+                  <Crown size={12} />
+                  <span>
+                    {entitlements.definition.name}
+                    {entitlements.status === "trialing"
+                      ? ` · ${entitlements.trialDaysLeft}d trial`
+                      : entitlements.isTrialExpired
+                        ? " · Expired"
+                        : ""}
+                  </span>
+                </button>
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#fdf4e8] text-xs font-semibold">
+                  {state.country === "GH" ? "Ghana · GHS" : "Nigeria · NGN"}
+                </span>
+              </>
             ) : null}
             <button
               type="button"
@@ -1234,12 +1471,117 @@ export default function PlanforiWebApp() {
             <button
               type="button"
               onClick={() => setState((p) => ({ ...p, screen: "welcome" }))}
-              className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-5 inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-4 inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft size={14} /> Back
             </button>
-            <h2 className="text-2xl font-extrabold text-[#161616] mb-1">Create your account</h2>
-            <p className="text-xs text-[#475467] mb-5">Start planning your personal or client events.</p>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <h2 className="text-2xl font-extrabold text-[#161616]">
+                {authMode === "signup" ? "Create your account" : "Welcome back"}
+              </h2>
+              {state.plan && state.plan !== "starter" ? (
+                <span className="pf-chip pf-chip-pink">
+                  {PLANS[state.plan]?.name || "Starter"} · 14d Trial
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs text-[#475467] mb-4">
+              {authMode === "signup"
+                ? "Start your 14-day free trial with Google, Apple, or email."
+                : "Sign in to access your saved events, budgets, and websites."}
+            </p>
+
+            {/* Sign Up / Sign In Switcher */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#fdf4e8] border border-[#161616]/15 mb-4">
+              {(["signup", "signin"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(m)
+                    setAuthErr("")
+                  }}
+                  className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer transition-all ${
+                    authMode === m
+                      ? "bg-[#161616] text-white"
+                      : "text-[#475467] hover:text-[#161616]"
+                  }`}
+                >
+                  {m === "signup" ? "Create Account" : "Sign In"}
+                </button>
+              ))}
+            </div>
+
+            {authNotice ? (
+              <div className="mb-3 p-3 rounded-xl bg-[#fdf4e8] border border-[#e0559f]/40 text-xs text-[#161616] leading-relaxed">
+                {authNotice}
+              </div>
+            ) : null}
+
+            {/* Social OAuth Providers */}
+            <div className="grid grid-cols-2 gap-2.5 mb-4">
+              <a
+                href={`/api/auth/oauth/google?plan=${encodeURIComponent(state.plan || "starter")}`}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border-2 border-[#161616] text-xs font-extrabold text-[#161616] hover:bg-[#fdf4e8] transition-colors"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.41-.19-2.08H12z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 22c2.7 0 4.96-.9 6.62-2.42l-3.3-2.56c-.9.6-2.05.96-3.32.96-2.55 0-4.71-1.72-5.48-4.04H3.1v2.64C4.75 19.85 8.11 22 12 22z"
+                  />
+                  <path
+                    fill="#4A90E2"
+                    d="M6.52 13.94A5.99 5.99 0 0 1 6.2 12c0-.67.12-1.32.32-1.94V7.42H3.1A9.99 9.99 0 0 0 2 12c0 1.61.39 3.14 1.1 4.58l3.42-2.64z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M12 6.02c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 3.02 14.7 2 12 2 8.11 2 4.75 4.15 3.1 7.42l3.42 2.64C7.29 7.74 9.45 6.02 12 6.02z"
+                  />
+                </svg>
+                <span>Google</span>
+                {!oauthProviders.google ? (
+                  <span className="text-[9px] font-bold text-[#475467]">(Setup)</span>
+                ) : null}
+              </a>
+
+              <a
+                href={`/api/auth/oauth/apple?plan=${encodeURIComponent(state.plan || "starter")}`}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#161616] border-2 border-[#161616] text-xs font-extrabold text-white hover:opacity-90 transition-opacity"
+              >
+                <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+                </svg>
+                <span>Apple</span>
+                {!oauthProviders.apple ? (
+                  <span className="text-[9px] font-bold text-[#ffadd9]">(Setup)</span>
+                ) : null}
+              </a>
+            </div>
+
+            <div className="flex items-center gap-3 my-3">
+              <div className="h-px flex-1 bg-[#E4E7EC]" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#98A2B3]">
+                or with email
+              </span>
+              <div className="h-px flex-1 bg-[#E4E7EC]" />
+            </div>
+
+            {authMode === "signup" ? (
+              <>
+                <label className="pf-label">Full Name</label>
+                <input
+                  className="pf-input"
+                  type="text"
+                  placeholder="Ada Okafor"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                />
+              </>
+            ) : null}
             <label className="pf-label">Email Address</label>
             <input
               className="pf-input"
@@ -1259,8 +1601,9 @@ export default function PlanforiWebApp() {
             {authErr ? <p className="text-xs font-semibold text-[#D92D20] mb-2">{authErr}</p> : null}
             <button
               type="button"
-              className="pf-btn pf-btn-primary w-full mt-2"
-              onClick={() => {
+              disabled={authBusy}
+              className="pf-btn pf-btn-primary w-full mt-2 disabled:opacity-60"
+              onClick={async () => {
                 if (!/^\S+@\S+\.\S+$/.test(emailInput.trim())) {
                   setAuthErr("Please enter a valid email address.")
                   return
@@ -1270,10 +1613,68 @@ export default function PlanforiWebApp() {
                   return
                 }
                 setAuthErr("")
-                setState((p) => ({ ...p, email: emailInput.trim(), screen: "type" }))
+                setAuthBusy(true)
+                try {
+                  const endpoint =
+                    authMode === "signup" ? "/api/auth/register" : "/api/auth/login"
+                  const res = await fetch(endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      email: emailInput.trim(),
+                      password: pwInput,
+                      name: nameInput.trim() || undefined,
+                      plan: state.plan || "starter",
+                      country: state.country,
+                    }),
+                  })
+                  const data = (await res.json()) as {
+                    ok?: boolean
+                    error?: string
+                    user?: {
+                      email: string
+                      name?: string | null
+                      accountType?: string
+                      country?: string
+                      plan?: PlanKey
+                      planStatus?: PlanStatus
+                      trialEndsAt?: string | null
+                    }
+                  }
+                  if (!res.ok || !data.ok || !data.user) {
+                    setAuthErr(data.error || "Authentication failed.")
+                    return
+                  }
+                  setState((p) => ({
+                    ...p,
+                    authenticated: true,
+                    authProvider: "email",
+                    email: data.user!.email,
+                    plan: (data.user!.plan as PlanKey) || p.plan || "starter",
+                    planStatus: (data.user!.planStatus as PlanStatus) || "trialing",
+                    trialEndsAt: data.user!.trialEndsAt ?? null,
+                    profile: {
+                      ...(p.profile ?? {}),
+                      name: data.user!.name || p.profile?.name,
+                    },
+                    screen: authMode === "signin" ? "main" : "type",
+                  }))
+                  triggerToast(
+                    authMode === "signin" ? "Signed in!" : "Account created — 14-day trial active!"
+                  )
+                } catch {
+                  setAuthErr("Network error. Please try again.")
+                } finally {
+                  setAuthBusy(false)
+                }
               }}
             >
-              Continue <ArrowRight size={16} />
+              {authBusy
+                ? "Please wait..."
+                : authMode === "signup"
+                  ? "Create Account & Start Free Trial"
+                  : "Sign In"}{" "}
+              <ArrowRight size={16} />
             </button>
           </div>
         ) : null}
@@ -1362,6 +1763,16 @@ export default function PlanforiWebApp() {
               type="button"
               className="pf-btn pf-btn-primary w-full"
               onClick={() => {
+                if (state.authenticated) {
+                  fetch("/api/auth/me", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      accountType: state.type || "ind",
+                      country: state.country,
+                    }),
+                  }).catch(() => {})
+                }
                 triggerToast("Workspace ready")
                 setState((p) => ({ ...p, screen: "main", nav: "home" }))
               }}
@@ -2543,6 +2954,46 @@ export default function PlanforiWebApp() {
                             </div>
                           </div>
 
+                          <div className="pf-card bg-[#fdf4e8] space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#b8357c] flex items-center gap-1.5">
+                                  <Crown size={13} /> Current Plan
+                                </div>
+                                <h2 className="text-base font-extrabold text-[#161616] mt-0.5">
+                                  {entitlements.definition.name}
+                                  {entitlements.definition.priceUsd > 0
+                                    ? ` · $${entitlements.definition.priceUsd}/mo`
+                                    : " · Free"}
+                                </h2>
+                                <p className="text-xs text-[#475467]">
+                                  {entitlements.status === "active"
+                                    ? "Active subscription"
+                                    : entitlements.status === "trialing"
+                                      ? `14-day free trial · ${entitlements.trialDaysLeft} day(s) remaining`
+                                      : "Trial expired — upgrade to unlock Premium tools"}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                className="pf-btn pf-btn-primary"
+                                onClick={() =>
+                                  setUpgradeModal({
+                                    highlightPlan:
+                                      entitlements.effectivePlanKey === "starter"
+                                        ? "premium"
+                                        : entitlements.effectivePlanKey,
+                                  })
+                                }
+                              >
+                                <Sparkles size={14} />{" "}
+                                {entitlements.effectivePlanKey === "starter"
+                                  ? "Upgrade Plan"
+                                  : "Manage Plan"}
+                              </button>
+                            </div>
+                          </div>
+
                           <div className="pf-card bg-[#fdf4e8] space-y-2.5">
                             <h2 className="text-sm font-extrabold text-[#161616]">Workspace Data</h2>
                             <div className="flex flex-wrap gap-2">
@@ -2568,6 +3019,7 @@ export default function PlanforiWebApp() {
                                 type="button"
                                 className="pf-btn pf-btn-danger"
                                 onClick={() => {
+                                  fetch("/api/auth/logout", { method: "POST" }).catch(() => {})
                                   localStorage.removeItem(STORAGE_KEY)
                                   setState(initialEmptyState)
                                 }}
@@ -3015,7 +3467,15 @@ export default function PlanforiWebApp() {
                 </div>
               ) : null}
 
-              {state.tab === "vendors" ? (
+              {state.tab === "vendors" && !canAccessFeature(entitlements, "vendors")
+                ? renderUpgradeGate(
+                    "vendors",
+                    "Vendor Discovery & Payment Tracking",
+                    "Shortlist vetted vendors, request quotes, and track every deposit and balance on Premium."
+                  )
+                : null}
+
+              {state.tab === "vendors" && canAccessFeature(entitlements, "vendors") ? (
                 <div className="space-y-3 max-w-5xl mx-auto">
                   <div className="flex gap-2 overflow-x-auto pb-1">
                     {["All", ...Array.from(new Set(vendorCatalog.map((v) => v.cat)))].map((cat) => (
@@ -3333,6 +3793,14 @@ export default function PlanforiWebApp() {
                       className="pf-btn pf-btn-primary shrink-0"
                       onClick={() => {
                         if (!guestName.trim()) return
+                        const maxGuests = entitlements.effectiveDefinition.maxGuestsPerEvent
+                        if (maxGuests !== null && currentEvent.gl.length >= maxGuests) {
+                          setUpgradeModal({
+                            reason: `Your ${entitlements.effectiveDefinition.name} plan allows up to ${maxGuests} guests per event. Upgrade to Premium for up to 500 guests or Concierge/Planners for unlimited.`,
+                            highlightPlan: "premium",
+                          })
+                          return
+                        }
                         updateCurrentEvent((e) => ({
                           ...e,
                           gl: [
@@ -3400,7 +3868,15 @@ export default function PlanforiWebApp() {
                   ) : null}
 
                   {/* Gift Registry & Host Payout Account */}
-                  {guestsSubTab === "registry" ? (
+                  {guestsSubTab === "registry" && !canAccessFeature(entitlements, "gifts")
+                    ? renderUpgradeGate(
+                        "gifts",
+                        "Gift Registry & Direct Payouts",
+                        "Let guests contribute toward your wishlist items or send cash gifts directly with Paystack on Premium."
+                      )
+                    : null}
+
+                  {guestsSubTab === "registry" && canAccessFeature(entitlements, "gifts") ? (
                   <div className="pf-card space-y-5 pf-fade-in">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -3843,7 +4319,15 @@ export default function PlanforiWebApp() {
                   </div>
                   ) : null}
 
-                  {guestsSubTab === "souvenirs" ? (
+                  {guestsSubTab === "souvenirs" && !canAccessFeature(entitlements, "souvenirs")
+                    ? renderUpgradeGate(
+                        "souvenirs",
+                        "Souvenirs & Party Favors Tracker",
+                        "Plan takeaway favors, track vendor souvenir packs, and manage guest quantities on Premium."
+                      )
+                    : null}
+
+                  {guestsSubTab === "souvenirs" && canAccessFeature(entitlements, "souvenirs") ? (
                   <div className="pf-card bg-[#fdf4e8] pf-fade-in space-y-3">
                     <div>
                       <div className="flex items-center gap-2 font-extrabold text-[#161616]">
@@ -3966,7 +4450,15 @@ export default function PlanforiWebApp() {
               ) : null}
 
               {/* CUSTOM EVENT WEBSITE TAB */}
-              {state.tab === "website" ? (
+              {state.tab === "website" && !canAccessFeature(entitlements, "website")
+                ? renderUpgradeGate(
+                    "website",
+                    "Custom Event Website, RSVPs & QR Gallery",
+                    "Publish a bespoke wedding or event website with live countdown, RSVPs, gift registry, and QR digital gallery on Premium."
+                  )
+                : null}
+
+              {state.tab === "website" && canAccessFeature(entitlements, "website") ? (
                 (() => {
                   const theme = EVENT_WEBSITE_THEMES[currentEvent.cat] ?? EVENT_WEBSITE_THEMES.Wedding
                   const site = normalizeWebsiteConfig(currentEvent.website, {
@@ -5604,6 +6096,108 @@ export default function PlanforiWebApp() {
             </div>
           )
         })()
+      ) : null}
+
+      {/* Upgrade Plan Modal */}
+      {upgradeModal ? (
+        <div className="pf-modal-backdrop" onClick={() => setUpgradeModal(null)}>
+          <div
+            className="pf-modal-card max-w-3xl max-h-[90vh] overflow-y-auto space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="pf-chip pf-chip-pink mb-1">
+                  <Crown size={12} /> 14-day free trial on all plans
+                </span>
+                <h3 className="text-xl sm:text-2xl font-extrabold text-[#161616]">
+                  Upgrade Your Planfori Plan
+                </h3>
+                {upgradeModal.reason ? (
+                  <p className="text-xs sm:text-sm text-[#475467] mt-1">{upgradeModal.reason}</p>
+                ) : (
+                  <p className="text-xs sm:text-sm text-[#475467] mt-1">
+                    Unlock custom event websites, gift registries, QR digital galleries, and multi-event workspaces.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setUpgradeModal(null)}
+                className="text-[#475467] cursor-pointer p-1"
+                aria-label="Close upgrade modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3.5">
+              {PLAN_ORDER.map((planKey) => {
+                const def = PLANS[planKey]
+                const isCurrent =
+                  entitlements.effectivePlanKey === planKey && !entitlements.isTrialExpired
+                const isHighlight = upgradeModal.highlightPlan === planKey
+                return (
+                  <div
+                    key={planKey}
+                    className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition-all ${
+                      isHighlight
+                        ? "bg-[#fdf4e8] border-[#e0559f] shadow-[4px_4px_0_#161616]"
+                        : "bg-white border-[#161616]/25"
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h4 className="text-base font-extrabold text-[#161616]">{def.name}</h4>
+                        <strong className="text-xl font-black text-[#161616]">
+                          ${def.priceUsd}
+                          <span className="text-xs font-semibold text-[#475467]">/mo</span>
+                        </strong>
+                      </div>
+                      <p className="text-[11px] font-semibold text-[#b8357c]">{def.tagline}</p>
+                      <ul className="space-y-1.5 pt-1">
+                        {def.highlights.map((h) => (
+                          <li
+                            key={h}
+                            className="flex items-start gap-2 text-xs text-[#475467] leading-snug"
+                          >
+                            <Check size={13} className="text-[#36A875] shrink-0 mt-0.5" />
+                            <span>{h}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isCurrent || upgradeBusyPlan === planKey}
+                      onClick={() => handlePlanCheckout(planKey)}
+                      className={`pf-btn w-full ${
+                        isCurrent
+                          ? "bg-[#E4E7EC] text-[#475467] cursor-default"
+                          : isHighlight
+                            ? "pf-btn-primary"
+                            : "pf-action-dark"
+                      }`}
+                    >
+                      {isCurrent ? (
+                        <>
+                          <ShieldCheck size={15} /> Current Plan
+                        </>
+                      ) : upgradeBusyPlan === planKey ? (
+                        "Starting checkout..."
+                      ) : (
+                        <>
+                          <CreditCard size={14} /> Upgrade to {def.name}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   )

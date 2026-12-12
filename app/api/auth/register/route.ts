@@ -1,0 +1,115 @@
+import crypto from "node:crypto"
+import { NextResponse } from "next/server"
+import { eq } from "drizzle-orm"
+import { hashPassword, setSessionCookie } from "@/lib/auth"
+import { getDb, isDatabaseConfigured } from "@/lib/db"
+import { users } from "@/lib/db/schema"
+import { normalizePlanKey, resolvePlanEntitlements } from "@/lib/plans"
+
+export const runtime = "nodejs"
+
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as {
+      email?: string
+      password?: string
+      name?: string
+      accountType?: string
+      country?: string
+      plan?: string
+    }
+
+    const email = (body.email || "").trim().toLowerCase()
+    const password = body.password || ""
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 })
+    }
+    if (password.length < 6) {
+      return NextResponse.json(
+        { error: "Password must be at least 6 characters." },
+        { status: 400 },
+      )
+    }
+
+    const accountType = body.accountType || "ind"
+    const plan = normalizePlanKey(body.plan, accountType)
+    const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+
+    if (!isDatabaseConfigured()) {
+      const uid = `local_${crypto.randomUUID()}`
+      await setSessionCookie(uid, email)
+      const user = {
+        id: uid,
+        email,
+        name: body.name?.trim() || email.split("@")[0],
+        avatarUrl: null,
+        authProvider: "email",
+        accountType,
+        country: body.country || "NG",
+        plan,
+        planStatus: accountType === "vendor" ? "active" : "trialing",
+        trialEndsAt: trialEndsAt.toISOString(),
+      }
+      return NextResponse.json({
+        ok: true,
+        user,
+        entitlements: resolvePlanEntitlements(user),
+      })
+    }
+
+    const db = getDb()
+    const [existing] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1)
+
+    if (existing) {
+      return NextResponse.json(
+        { error: "An account with this email already exists. Please sign in." },
+        { status: 409 },
+      )
+    }
+
+    const [created] = await db
+      .insert(users)
+      .values({
+        email,
+        name: body.name?.trim() || email.split("@")[0],
+        passwordHash: hashPassword(password),
+        authProvider: "email",
+        accountType,
+        country: body.country || "NG",
+        plan,
+        planStatus: accountType === "vendor" ? "active" : "trialing",
+        trialEndsAt,
+      })
+      .returning()
+
+    await setSessionCookie(created.id, created.email)
+
+    const user = {
+      id: created.id,
+      email: created.email,
+      name: created.name,
+      avatarUrl: created.avatarUrl,
+      authProvider: created.authProvider,
+      accountType: created.accountType,
+      country: created.country,
+      plan: created.plan,
+      planStatus: created.planStatus,
+      trialEndsAt: created.trialEndsAt ? created.trialEndsAt.toISOString() : null,
+    }
+
+    return NextResponse.json({
+      ok: true,
+      user,
+      entitlements: resolvePlanEntitlements(user),
+    })
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Registration failed." },
+      { status: 500 },
+    )
+  }
+}

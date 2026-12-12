@@ -1,0 +1,43 @@
+import crypto from "node:crypto"
+import { cookies } from "next/headers"
+import { NextResponse } from "next/server"
+import { getPublicOrigin, isGoogleOAuthConfigured } from "@/lib/auth"
+
+export const runtime = "nodejs"
+
+export async function GET(request: Request) {
+  const origin = getPublicOrigin(request)
+  const { searchParams } = new URL(request.url)
+  const plan = searchParams.get("plan") || "starter"
+
+  if (!isGoogleOAuthConfigured()) {
+    return NextResponse.redirect(
+      `${origin}/app?auth_notice=${encodeURIComponent(
+        "Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env to enable live Google Sign-In."
+      )}`
+    )
+  }
+
+  const state = crypto.randomBytes(24).toString("hex")
+  const jar = await cookies()
+  jar.set("pf_oauth_state", JSON.stringify({ state, plan }), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 600,
+  })
+
+  const redirectUri = `${origin}/api/auth/oauth/google/callback`
+  const params = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID!,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    access_type: "online",
+    prompt: "select_account",
+  })
+
+  return NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`)
+}

@@ -25,8 +25,17 @@ export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
   email: text("email").notNull().unique(),
   name: text("name"),
+  avatarUrl: text("avatar_url"),
+  passwordHash: text("password_hash"),
+  authProvider: text("auth_provider").notNull().default("email"),
+  providerAccountId: text("provider_account_id"),
   accountType: text("account_type").notNull().default("ind"),
   country: text("country").notNull().default("NG"),
+  plan: text("plan").notNull().default("starter"),
+  planStatus: text("plan_status").notNull().default("trialing"),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  paystackReference: text("paystack_reference"),
+  planUpdatedAt: timestamp("plan_updated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
 

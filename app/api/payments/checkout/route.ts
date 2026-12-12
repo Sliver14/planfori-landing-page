@@ -64,6 +64,7 @@ export async function POST(request: Request) {
       metadata: {
         type: isGift ? "gift" : "subscription",
         plan: planKey,
+        email,
         trialDays: isGift ? 0 : 14,
         slug: body.slug,
         itemId: body.itemId,

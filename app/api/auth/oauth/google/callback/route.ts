@@ -1,0 +1,99 @@
+import { cookies } from "next/headers"
+import { NextResponse } from "next/server"
+import {
+  getPublicOrigin,
+  isGoogleOAuthConfigured,
+  setSessionCookie,
+  upsertOAuthUser,
+} from "@/lib/auth"
+
+export const runtime = "nodejs"
+
+export async function GET(request: Request) {
+  const origin = getPublicOrigin(request)
+  const { searchParams } = new URL(request.url)
+  const code = searchParams.get("code")
+  const state = searchParams.get("state")
+  const errParam = searchParams.get("error")
+
+  if (errParam) {
+    return NextResponse.redirect(
+      `${origin}/app?auth_error=${encodeURIComponent("Google sign-in was cancelled.")}`
+    )
+  }
+
+  if (!isGoogleOAuthConfigured() || !code || !state) {
+    return NextResponse.redirect(
+      `${origin}/app?auth_error=${encodeURIComponent("Invalid Google OAuth callback.")}`
+    )
+  }
+
+  const jar = await cookies()
+  const rawState = jar.get("pf_oauth_state")?.value
+  jar.delete("pf_oauth_state")
+
+  let expectedState = ""
+  let requestedPlan = "starter"
+  try {
+    const parsed = JSON.parse(rawState || "{}") as { state?: string; plan?: string }
+    expectedState = parsed.state || ""
+    requestedPlan = parsed.plan || "starter"
+  } catch {
+    expectedState = ""
+  }
+
+  if (!expectedState || expectedState !== state) {
+    return NextResponse.redirect(
+      `${origin}/app?auth_error=${encodeURIComponent("OAuth state verification failed.")}`
+    )
+  }
+
+  try {
+    const redirectUri = `${origin}/api/auth/oauth/google/callback`
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: process.env.GOOGLE_CLIENT_ID!,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
+    })
+
+    const tokenJson = (await tokenRes.json()) as { access_token?: string; error_description?: string }
+    if (!tokenRes.ok || !tokenJson.access_token) {
+      throw new Error(tokenJson.error_description || "Google token exchange failed.")
+    }
+
+    const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    })
+    const profile = (await profileRes.json()) as {
+      sub?: string
+      email?: string
+      name?: string
+      picture?: string
+    }
+
+    if (!profile.email || !profile.sub) {
+      throw new Error("Google account did not provide an email address.")
+    }
+
+    const user = await upsertOAuthUser({
+      email: profile.email,
+      name: profile.name,
+      avatarUrl: profile.picture,
+      provider: "google",
+      providerAccountId: profile.sub,
+      requestedPlan,
+    })
+
+    await setSessionCookie(user.id, user.email)
+    return NextResponse.redirect(`${origin}/app?auth=google`)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Google authentication failed."
+    return NextResponse.redirect(`${origin}/app?auth_error=${encodeURIComponent(msg)}`)
+  }
+}

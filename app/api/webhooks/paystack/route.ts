@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { and, eq } from "drizzle-orm"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
-import { events, giftContributions, registryItems } from "@/lib/db/schema"
+import { events, giftContributions, registryItems, users } from "@/lib/db/schema"
 import { verifyPaystackSignature } from "@/lib/payments/paystack"
+import { normalizePlanKey } from "@/lib/plans"
 
 export const runtime = "nodejs"
 
@@ -21,8 +22,11 @@ export async function POST(request: Request) {
       amount?: number
       currency?: string
       status?: string
+      customer?: { email?: string }
       metadata?: {
         type?: string
+        plan?: string
+        email?: string
         slug?: string
         itemId?: string
         itemName?: string
@@ -40,6 +44,25 @@ export async function POST(request: Request) {
 
   if (payload.event === "charge.success" && payload.data?.status === "success") {
     const meta = payload.data.metadata
+    if (meta?.type === "subscription" && isDatabaseConfigured()) {
+      const targetEmail = (meta.email || payload.data.customer?.email || "").trim().toLowerCase()
+      if (targetEmail) {
+        try {
+          const db = getDb()
+          await db
+            .update(users)
+            .set({
+              plan: normalizePlanKey(meta.plan),
+              planStatus: "active",
+              paystackReference: payload.data.reference || null,
+              planUpdatedAt: new Date(),
+            })
+            .where(eq(users.email, targetEmail))
+        } catch {
+          // Non-fatal
+        }
+      }
+    }
     if (meta?.type === "gift" && meta.slug && isDatabaseConfigured()) {
       try {
         const db = getDb()
