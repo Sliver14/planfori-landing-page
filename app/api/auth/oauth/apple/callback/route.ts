@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   if (!isAppleOAuthConfigured()) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Apple sign-in is temporarily unavailable.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Apple sign-in is temporarily unavailable.")}`
     )
   }
 
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
   if (errParam) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Apple sign-in was cancelled.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Apple sign-in was cancelled.")}`
     )
   }
 
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
   if (!expectedState || expectedState !== state || !code) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`
     )
   }
 
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
     return NextResponse.redirect(`${origin}/app?auth=apple`, { status: 303 })
   } catch {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`,
+      `${origin}/auth?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`,
       { status: 303 }
     )
   }

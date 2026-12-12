@@ -18,13 +18,13 @@ export async function GET(request: Request) {
 
   if (errParam) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Google sign-in was cancelled.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Google sign-in was cancelled.")}`
     )
   }
 
   if (!isGoogleOAuthConfigured() || !code || !state) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
     )
   }
 
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
 
   if (!expectedState || expectedState !== state) {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Unable to verify sign-in request. Please try again.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Unable to verify sign-in request. Please try again.")}`
     )
   }
 
@@ -94,7 +94,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/app?auth=google`)
   } catch {
     return NextResponse.redirect(
-      `${origin}/app?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
+      `${origin}/auth?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
     )
   }
 }

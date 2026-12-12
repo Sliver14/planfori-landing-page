@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   if (!isAppleOAuthConfigured()) {
     return NextResponse.redirect(
-      `${origin}/app?auth_notice=${encodeURIComponent(
+      `${origin}/auth?auth_notice=${encodeURIComponent(
         "Apple sign-in is temporarily unavailable. Please use email or another sign-in option."
       )}`
     )

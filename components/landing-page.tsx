@@ -272,7 +272,7 @@ export default function LandingPage() {
             <a href="#contact" onClick={() => setMenuOpen(false)}>
               Contact
             </a>
-            <Link className="lp-btn" href="/app" onClick={() => setMenuOpen(false)}>
+            <Link className="lp-btn" href="/auth" onClick={() => setMenuOpen(false)}>
               Get started
             </Link>
           </div>
@@ -355,7 +355,7 @@ export default function LandingPage() {
               </div>
 
               <div className="lp-hero-cta">
-                <Link className="lp-btn pf-cta-float" href="/app">
+                <Link className="lp-btn pf-cta-float" href="/auth">
                   Get started free
                 </Link>
                 <a className="lp-btn lp-btn-black" href="#packages">
@@ -646,7 +646,7 @@ export default function LandingPage() {
                   <li>Tailored event checklist</li>
                   <li>Progress dashboard</li>
                 </ul>
-                <Link className="lp-btn lp-btn-black" href="/app?plan=starter">
+                <Link className="lp-btn lp-btn-black" href="/auth?plan=starter">
                   Start 14-day free trial
                 </Link>
               </div>
@@ -663,7 +663,7 @@ export default function LandingPage() {
                   <li>Gift registry &amp; souvenirs</li>
                   <li>Dedicated QR digital gallery</li>
                 </ul>
-                <Link className="lp-btn pf-cta-float" href="/app?plan=premium">
+                <Link className="lp-btn pf-cta-float" href="/auth?plan=premium">
                   Start 14-day free trial
                 </Link>
               </div>
@@ -678,7 +678,7 @@ export default function LandingPage() {
                   <li>Dedicated planning coordination</li>
                   <li>Priority onboarding &amp; setup</li>
                 </ul>
-                <Link className="lp-btn lp-btn-black" href="/app?plan=concierge">
+                <Link className="lp-btn lp-btn-black" href="/auth?plan=concierge">
                   Start 14-day free trial
                 </Link>
               </div>
@@ -694,7 +694,7 @@ export default function LandingPage() {
                   <li>Unlimited client workspaces</li>
                   <li>Team tasks &amp; client reporting</li>
                 </ul>
-                <Link className="lp-btn lp-btn-black" href="/app?plan=planners">
+                <Link className="lp-btn lp-btn-black" href="/auth?plan=planners">
                   Start 14-day free trial
                 </Link>
               </div>
@@ -708,7 +708,7 @@ export default function LandingPage() {
                   <li>Direct enquiry &amp; quote tools</li>
                   <li>Optional promoted listings</li>
                 </ul>
-                <Link className="lp-btn lp-btn-black" href="/app?plan=vendor">
+                <Link className="lp-btn lp-btn-black" href="/auth?plan=vendor">
                   Get started free
                 </Link>
               </div>
@@ -900,7 +900,7 @@ export default function LandingPage() {
               </button>
               <p className="lp-small" style={{ marginTop: 10 }}>
                 Prefer to plan it yourself?{" "}
-                <Link href="/app" style={{ fontWeight: 800, textDecoration: "underline" }}>
+                <Link href="/auth" style={{ fontWeight: 800, textDecoration: "underline" }}>
                   Get started free
                 </Link>{" "}
                 with a 14-day trial.
@@ -922,7 +922,7 @@ export default function LandingPage() {
       >
         <Link
           className="lp-btn"
-          href="/app"
+          href="/auth"
           style={{ padding: "10px 18px", fontSize: 13 }}
         >
           Get Started Free

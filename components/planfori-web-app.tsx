@@ -841,8 +841,14 @@ function CountryBadge({ code }: { code: CountryCode }) {
   )
 }
 
-export default function PlanforiWebApp() {
-  const [state, setState] = useState<AppState>(initialEmptyState)
+export default function PlanforiWebApp({
+  mode = "workspace",
+}: {
+  mode?: "auth" | "workspace"
+}) {
+  const [state, setState] = useState<AppState>(() =>
+    mode === "auth" ? { ...initialEmptyState, screen: "signup" } : initialEmptyState
+  )
   const [hydrated, setHydrated] = useState(false)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
@@ -937,6 +943,8 @@ export default function PlanforiWebApp() {
     const queryErr = params.get("auth_error")
     const queryAuth = params.get("auth")
 
+    const isDemoParam = params.get("demo") === "1"
+
     if (queryNotice) setAuthNotice(queryNotice)
     if (queryErr) setAuthErr(queryErr)
 
@@ -944,11 +952,25 @@ export default function PlanforiWebApp() {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
         const parsed = JSON.parse(saved) as AppState
-        setState((prev) => ({
-          ...prev,
-          ...parsed,
-          ...(queryPlan && !parsed.authenticated ? { plan: queryPlan } : {}),
-        }))
+        if (mode === "workspace" && isDemoParam && (!parsed.events || parsed.events.length === 0)) {
+          setState(buildDemoState())
+        } else {
+          setState((prev) => ({
+            ...prev,
+            ...parsed,
+            ...(queryPlan && !parsed.authenticated ? { plan: queryPlan } : {}),
+            screen:
+              mode === "auth"
+                ? parsed.screen === "type" || parsed.screen === "country"
+                  ? parsed.screen
+                  : "signup"
+                : parsed.screen === "welcome" || parsed.screen === "signup"
+                  ? "main"
+                  : parsed.screen,
+          }))
+        }
+      } else if (mode === "workspace" && isDemoParam) {
+        setState(buildDemoState())
       } else {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""
         const lang = (navigator.language || "").toLowerCase()
@@ -957,7 +979,8 @@ export default function PlanforiWebApp() {
         setState((p) => ({
           ...p,
           country: detectedCountry,
-          ...(queryPlan ? { plan: queryPlan, screen: "signup" } : {}),
+          screen: mode === "auth" ? "signup" : "main",
+          ...(queryPlan ? { plan: queryPlan } : {}),
         }))
       }
     } catch {
@@ -1365,16 +1388,28 @@ export default function PlanforiWebApp() {
       <header className="pf-topbar">
         <div className="pf-topbar-inner">
           <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="lp-logo hover:opacity-90 transition-opacity"
-              style={{ fontSize: 22 }}
-              title="Back to Planfori home"
-            >
-              PLAN<b>FORI</b>
-            </Link>
+            {mode === "auth" ? (
+              <Link
+                href="/"
+                className="lp-logo hover:opacity-90 transition-opacity"
+                style={{ fontSize: 22 }}
+                title="Back to Planfori home"
+              >
+                PLAN<b>FORI</b>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setState((p) => ({ ...p, screen: "main", nav: "home" }))}
+                className="lp-logo hover:opacity-90 transition-opacity cursor-pointer bg-transparent border-0 p-0"
+                style={{ fontSize: 22 }}
+                title="Workspace Home"
+              >
+                PLAN<b>FORI</b>
+              </button>
+            )}
             <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-[#ffadd9]">
-              Workspace
+              {mode === "auth" ? "Account" : "Workspace"}
             </span>
           </div>
 
@@ -1414,7 +1449,17 @@ export default function PlanforiWebApp() {
             <button
               type="button"
               onClick={() => {
-                setState(buildDemoState())
+                const demo = buildDemoState()
+                try {
+                  localStorage.setItem(STORAGE_KEY, JSON.stringify(demo))
+                } catch {
+                  // Ignore
+                }
+                if (mode === "auth") {
+                  window.location.href = "/app?demo=1"
+                  return
+                }
+                setState(demo)
                 triggerToast("Demo workspace loaded")
               }}
               className="text-xs font-bold px-3.5 py-1.5 rounded-full border border-white/25 bg-transparent text-white hover:border-[#ffadd9] hover:text-[#ffadd9] transition cursor-pointer inline-flex items-center gap-1.5"
@@ -1645,6 +1690,29 @@ export default function PlanforiWebApp() {
                     setAuthErr(data.error || "Authentication failed.")
                     return
                   }
+                  if (authMode === "signin") {
+                    const nextState: AppState = {
+                      ...state,
+                      authenticated: true,
+                      authProvider: "email",
+                      email: data.user!.email,
+                      plan: (data.user!.plan as PlanKey) || state.plan || "starter",
+                      planStatus: (data.user!.planStatus as PlanStatus) || "trialing",
+                      trialEndsAt: data.user!.trialEndsAt ?? null,
+                      profile: {
+                        ...(state.profile ?? {}),
+                        name: data.user!.name || state.profile?.name,
+                      },
+                      screen: "main",
+                    }
+                    try {
+                      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState))
+                    } catch {
+                      // Ignore
+                    }
+                    window.location.href = "/app"
+                    return
+                  }
                   setState((p) => ({
                     ...p,
                     authenticated: true,
@@ -1657,11 +1725,9 @@ export default function PlanforiWebApp() {
                       ...(p.profile ?? {}),
                       name: data.user!.name || p.profile?.name,
                     },
-                    screen: authMode === "signin" ? "main" : "type",
+                    screen: "type",
                   }))
-                  triggerToast(
-                    authMode === "signin" ? "Signed in!" : "Account created — 14-day trial active!"
-                  )
+                  triggerToast("Account created — 14-day trial active!")
                 } catch {
                   setAuthErr("Network error. Please try again.")
                 } finally {
@@ -1773,8 +1839,18 @@ export default function PlanforiWebApp() {
                     }),
                   }).catch(() => {})
                 }
+                const nextState: AppState = { ...state, screen: "main", nav: "home" }
+                try {
+                  localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState))
+                } catch {
+                  // Ignore
+                }
+                if (mode === "auth") {
+                  window.location.href = "/app"
+                  return
+                }
                 triggerToast("Workspace ready")
-                setState((p) => ({ ...p, screen: "main", nav: "home" }))
+                setState(nextState)
               }}
             >
               Enter Workspace <ArrowRight size={16} />
@@ -3019,9 +3095,10 @@ export default function PlanforiWebApp() {
                                 type="button"
                                 className="pf-btn pf-btn-danger"
                                 onClick={() => {
-                                  fetch("/api/auth/logout", { method: "POST" }).catch(() => {})
-                                  localStorage.removeItem(STORAGE_KEY)
-                                  setState(initialEmptyState)
+                                  fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                                    localStorage.removeItem(STORAGE_KEY)
+                                    window.location.href = "/auth"
+                                  })
                                 }}
                               >
                                 <LogOut size={15} /> Sign Out &amp; Reset

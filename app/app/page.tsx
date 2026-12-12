@@ -1,10 +1,14 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
+import { getSessionUser } from "@/lib/auth"
 import PlanforiWebApp from "@/components/planfori-web-app"
+
+export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "Workspace — Plan Budgets, Vendors, Websites & Guests",
   description:
-    "Launch your Planfori event workspace: auto-allocate budgets, check off tailored tasks, shortlist vendors, customize your wedding or event website, and manage RSVPs and gifts.",
+    "Your Planfori event workspace: auto-allocate budgets, check off tailored tasks, shortlist vendors, customize your wedding or event website, and manage RSVPs and gifts.",
   alternates: {
     canonical: "/app",
   },
@@ -16,6 +20,18 @@ export const metadata: Metadata = {
   },
 }
 
-export default function AppRoutePage() {
-  return <PlanforiWebApp />
+export default async function AppRoutePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ demo?: string; plan?: string }>
+}) {
+  const params = await searchParams
+  const user = await getSessionUser()
+
+  if (!user && params.demo !== "1") {
+    const qs = params.plan ? `?plan=${encodeURIComponent(params.plan)}` : ""
+    redirect(`/auth${qs}`)
+  }
+
+  return <PlanforiWebApp mode="workspace" />
 }
