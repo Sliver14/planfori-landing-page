@@ -173,15 +173,16 @@ export async function upsertEventFromClient(params: {
     })
     .onConflictDoNothing({ target: users.email })
 
+  let resolvedSubdomain = subdomain
   const [existing] = await db
     .select()
     .from(events)
-    .where(eq(events.subdomain, subdomain))
+    .where(eq(events.subdomain, resolvedSubdomain))
     .limit(1)
 
   let eventUuid: string
 
-  if (existing) {
+  if (existing && existing.ownerEmail === email) {
     eventUuid = existing.id
     await db
       .update(events)
@@ -206,6 +207,9 @@ export async function upsertEventFromClient(params: {
       })
       .where(eq(events.id, eventUuid))
   } else {
+    if (existing && existing.ownerEmail !== email) {
+      resolvedSubdomain = `${subdomain}-${Date.now().toString(36)}`
+    }
     const [inserted] = await db
       .insert(events)
       .values({
@@ -220,7 +224,7 @@ export async function upsertEventFromClient(params: {
         mode: ev.mode,
         clientName: ev.client,
         done: Boolean(ev.done),
-        subdomain,
+        subdomain: resolvedSubdomain,
         allocJson: ev.alloc,
         expensesJson: ev.exp,
         vendorsJson: ev.vend,
