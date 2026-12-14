@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     maxAge: 600,
   })
 
-  const redirectUri = `${origin}/api/auth/oauth/google/callback`
+  const redirectUri = `${origin}/auth/google/callback`
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: redirectUri,
