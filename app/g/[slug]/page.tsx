@@ -16,7 +16,11 @@ import {
   Upload,
   X,
 } from "lucide-react"
-import { uploadImageWithR2Fallback } from "@/lib/storage/client-upload"
+import { uploadMediaWithR2Fallback } from "@/lib/storage/client-upload"
+
+function isVideoMediaUrl(url: string): boolean {
+  return url.startsWith("data:video/") || /\.(mp4|webm|mov|m4v|3gp|ogg)(\?|$)/i.test(url)
+}
 
 interface GalleryPhoto {
   id: string
@@ -84,9 +88,11 @@ export default function DedicatedDigitalGalleryPage() {
   const slug = (params?.slug || "").toLowerCase()
 
   const [eventData, setEventData] = useState<GalleryEventData>(FALLBACK_GALLERY)
+  const [loading, setLoading] = useState(true)
   const [uploaderName, setUploaderName] = useState("")
   const [photoCaption, setPhotoCaption] = useState("")
   const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -118,7 +124,9 @@ export default function DedicatedDigitalGalleryPage() {
       } catch {
         // Use fallback
       }
-    })()
+    })().finally(() => {
+      if (active) setLoading(false)
+    })
     return () => {
       active = false
     }
@@ -151,8 +159,16 @@ export default function DedicatedDigitalGalleryPage() {
   const handleUpload = async (file: File | undefined) => {
     if (!file) return
     setUploading(true)
+    setUploadProgress(0)
     try {
-      const uploaded = await uploadImageWithR2Fallback(file, `galleries/${slug || "event"}`)
+      const uploaded = await uploadMediaWithR2Fallback(
+        file,
+        `galleries/${slug || "event"}`,
+        (pct) => setUploadProgress(pct)
+      )
+      if (!uploaded.url) {
+        throw new Error("Upload did not return a valid media URL.")
+      }
       const who = uploaderName.trim() || "Event Guest"
       const cap = photoCaption.trim() || undefined
       const newPhoto: GalleryPhoto = {
@@ -162,8 +178,7 @@ export default function DedicatedDigitalGalleryPage() {
         caption: cap,
         date: new Date().toISOString().slice(0, 10),
       }
-      persistPhoto(newPhoto)
-      fetch(`/api/events/${encodeURIComponent(slug)}/gallery`, {
+      const saveRes = await fetch(`/api/events/${encodeURIComponent(slug)}/gallery`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -172,13 +187,18 @@ export default function DedicatedDigitalGalleryPage() {
           uploadedBy: who,
           caption: cap,
         }),
-      }).catch(() => {})
+      }).catch(() => null)
+      if (saveRes && !saveRes.ok && saveRes.status !== 503 && saveRes.status !== 404) {
+        throw new Error("Could not save to gallery.")
+      }
+      persistPhoto(newPhoto)
       setPhotoCaption("")
-      notify("Photo added to the digital gallery!")
-    } catch {
-      notify("Could not upload photo")
+      notify(uploaded.mediaType === "video" ? "Video added to the digital gallery!" : "Photo added to the digital gallery!")
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not upload media")
     } finally {
       setUploading(false)
+      setUploadProgress(null)
     }
   }
 
@@ -192,9 +212,28 @@ export default function DedicatedDigitalGalleryPage() {
       caption: "Event Highlight",
       date: eventData.date,
     })),
-  ]
+  ].filter((p) => Boolean(p.url && p.url.trim()))
 
   const activePhoto = lightboxIdx !== null ? allPhotos[lightboxIdx] : null
+
+  if (loading) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center px-5"
+        style={{ background: site.surfaceColor, color: "#161616" }}
+      >
+        <div className="pf-center-card pf-fade-in max-w-sm w-full text-center py-12">
+          <div
+            className="w-12 h-12 rounded-full border-4 border-[#ffadd9] border-t-[#161616] animate-spin mx-auto mb-4"
+            role="status"
+            aria-label="Loading digital gallery"
+          />
+          <h2 className="text-lg font-extrabold text-[#161616]">Loading digital gallery…</h2>
+          <p className="text-xs text-[#475467] mt-1">Fetching event photos and videos.</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: site.surfaceColor, color: "#161616" }}>
@@ -283,16 +322,34 @@ export default function DedicatedDigitalGalleryPage() {
               onChange={(e) => setPhotoCaption(e.target.value)}
             />
             <label className="pf-btn pf-btn-primary pf-cta-float cursor-pointer inline-flex items-center justify-center gap-2 text-center">
-              <Upload size={15} /> {uploading ? "Uploading..." : "Snap / Upload Photo"}
+              <Upload size={15} /> {uploading ? `Uploading ${uploadProgress ?? 0}%` : "Snap / Upload Photo or Video"}
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,video/*"
                 className="hidden"
                 disabled={uploading}
-                onChange={(e) => handleUpload(e.target.files?.[0])}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ""
+                  handleUpload(f)
+                }}
               />
             </label>
           </div>
+          {uploading && uploadProgress !== null ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#475467]">
+                <span>Uploading to gallery…</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-[#fdf4e8] overflow-hidden border border-[#161616]/20">
+                <div
+                  className="h-full bg-[#e0559f] transition-all duration-150"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
         </section>
 
         {/* Photo Grid */}
@@ -305,11 +362,21 @@ export default function DedicatedDigitalGalleryPage() {
               className="group text-left rounded-2xl overflow-hidden border-2 border-[#161616] bg-white hover:-translate-y-1 transition-all cursor-pointer shadow-[3px_3px_0_#161616]"
             >
               <div className="relative aspect-square overflow-hidden bg-[#fdf4e8]">
-                <img
-                  src={photo.url}
-                  alt={photo.caption || `Photo by ${photo.uploadedBy}`}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
+                {isVideoMediaUrl(photo.url) ? (
+                  <video
+                    src={photo.url}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={photo.url}
+                    alt={photo.caption || `Photo by ${photo.uploadedBy}`}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                )}
               </div>
               <div className="p-2.5 border-t border-[#161616]/15">
                 <div className="text-xs font-extrabold text-[#161616] truncate">{photo.uploadedBy}</div>
@@ -360,11 +427,21 @@ export default function DedicatedDigitalGalleryPage() {
             </div>
 
             <div className="relative bg-black flex items-center justify-center max-h-[70vh]">
-              <img
-                src={activePhoto.url}
-                alt={activePhoto.caption || activePhoto.uploadedBy}
-                className="max-h-[70vh] w-auto object-contain"
-              />
+              {isVideoMediaUrl(activePhoto.url) ? (
+                <video
+                  src={activePhoto.url}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="max-h-[70vh] w-full max-w-2xl object-contain"
+                />
+              ) : (
+                <img
+                  src={activePhoto.url}
+                  alt={activePhoto.caption || activePhoto.uploadedBy}
+                  className="max-h-[70vh] w-auto object-contain"
+                />
+              )}
               {allPhotos.length > 1 ? (
                 <>
                   <button

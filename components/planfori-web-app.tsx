@@ -272,6 +272,27 @@ function workspaceCacheKey(email?: string | null) {
   return clean ? `${STORAGE_KEY}:${clean}` : STORAGE_KEY
 }
 
+function welcomeTourStorageKey(email?: string | null) {
+  const clean = (email || "").trim().toLowerCase()
+  return clean ? `planfori-welcome-tour-done:${clean}` : "planfori-welcome-tour-done"
+}
+
+function hasCompletedWelcomeTour(email?: string | null): boolean {
+  try {
+    return localStorage.getItem(welcomeTourStorageKey(email)) === "1"
+  } catch {
+    return false
+  }
+}
+
+function markWelcomeTourCompleted(email?: string | null) {
+  try {
+    localStorage.setItem(welcomeTourStorageKey(email), "1")
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function toEventData(raw: Record<string, unknown>): EventData {
   return {
     id: Number(raw.id) || 1,
@@ -857,6 +878,8 @@ export default function PlanforiWebApp({
       : initialEmptyState
   )
   const [hydrated, setHydrated] = useState(false)
+  const [appLoading, setAppLoading] = useState(!isAuthRoute)
+  const [galleryUploadProgress, setGalleryUploadProgress] = useState<number | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   // Auth inputs
@@ -1004,7 +1027,7 @@ export default function PlanforiWebApp({
       setHydrated(true)
     }
 
-    fetch("/api/auth/me")
+    const authPromise = fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
       .then(
         async (
@@ -1088,6 +1111,10 @@ export default function PlanforiWebApp({
                 plan: (u.plan as PlanKey) || prev.plan || "starter",
                 planStatus: (u.planStatus as PlanStatus) || prev.planStatus || "trialing",
                 trialEndsAt: u.trialEndsAt ?? prev.trialEndsAt ?? null,
+                welcomeTourDone:
+                  Boolean(restored.events && restored.events.length > 0) ||
+                  hasCompletedWelcomeTour(u.email) ||
+                  prev.welcomeTourDone,
                 profile: {
                   ...(switchedUser && !restored.profile ? {} : prev.profile ?? {}),
                   ...(restored.profile ?? {}),
@@ -1143,7 +1170,7 @@ export default function PlanforiWebApp({
       )
       .catch(() => {})
 
-    fetch("/api/vendors")
+    const vendorsPromise = fetch("/api/vendors")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { vendors?: VendorProfile[] } | null) => {
         if (data?.vendors && Array.isArray(data.vendors)) {
@@ -1154,6 +1181,10 @@ export default function PlanforiWebApp({
         }
       })
       .catch(() => {})
+
+    Promise.allSettled([authPromise, vendorsPromise]).finally(() => {
+      setAppLoading(false)
+    })
   }, [])
 
   useEffect(() => {
@@ -1319,8 +1350,13 @@ export default function PlanforiWebApp({
     if (!file) return
     uploadImageWithR2Fallback(file, "events")
       .then((res) => onLoaded(res.url))
-      .catch(() => {})
+      .catch((err) => {
+        triggerToast(err instanceof Error ? err.message : "Upload failed. Please try again.")
+      })
   }
+
+  const isVideoMedia = (url: string) =>
+    url.startsWith("data:video/") || /\.(mp4|webm|mov|m4v|3gp|ogg)(\?|$)/i.test(url)
 
   const paidForVendor = (v: EventVendor) => v.pay.reduce((sum, p) => sum + p.amt, 0)
   const spentForEvent = (e: EventData, cat?: string) =>
@@ -1672,7 +1708,21 @@ export default function PlanforiWebApp({
       </header>
 
       <div className="pf-stage">
-        {state.screen === "welcome" ? (
+        {appLoading ? (
+          <div className="pf-center-card pf-fade-in max-w-sm mx-auto text-center py-14">
+            <div
+              className="w-12 h-12 rounded-full border-4 border-[#ffadd9] border-t-[#161616] animate-spin mx-auto mb-5"
+              role="status"
+              aria-label="Loading workspace"
+            />
+            <h2 className="text-lg font-extrabold text-[#161616]">Loading your workspace…</h2>
+            <p className="text-xs text-[#475467] mt-1.5">
+              Syncing your events, budgets, websites, and guest lists.
+            </p>
+          </div>
+        ) : null}
+
+        {!appLoading && state.screen === "welcome" ? (
           <div className="pf-center-card pf-fade-in">
             <div className="w-12 h-12 rounded-2xl bg-[#161616] text-[#ffadd9] inline-flex items-center justify-center mx-auto mb-5">
               <Calendar size={24} />
@@ -1707,7 +1757,7 @@ export default function PlanforiWebApp({
           </div>
         ) : null}
 
-        {state.screen === "signup" ? (
+        {!appLoading && state.screen === "signup" ? (
           <div className="pf-center-card pf-fade-in text-left max-w-md mx-auto">
             <div className="flex items-center justify-between gap-2 mb-1">
               <h2 className="text-2xl font-extrabold text-[#161616]">
@@ -1801,6 +1851,7 @@ export default function PlanforiWebApp({
                 href={`/api/auth/oauth/google?plan=${encodeURIComponent(
                   isVendorAuth ? "vendor_free" : state.plan || "starter"
                 )}${isVendorAuth ? "&role=vendor" : ""}`}
+                onClick={() => setAppLoading(true)}
                 className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border-2 border-[#161616] text-xs font-extrabold text-[#161616] hover:bg-[#fdf4e8] transition-colors"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -1828,6 +1879,7 @@ export default function PlanforiWebApp({
                 href={`/api/auth/oauth/apple?plan=${encodeURIComponent(
                   isVendorAuth ? "vendor_free" : state.plan || "starter"
                 )}${isVendorAuth ? "&role=vendor" : ""}`}
+                onClick={() => setAppLoading(true)}
                 className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-[#161616] text-xs font-extrabold hover:opacity-90 transition-opacity"
                 style={{ backgroundColor: "#161616", color: "#ffffff" }}
               >
@@ -1999,6 +2051,7 @@ export default function PlanforiWebApp({
                     } catch {
                       // Ignore storage errors
                     }
+                    markWelcomeTourCompleted(data.user!.email)
                     const nextState: AppState = {
                       ...state,
                       ...(switchedUser ? { events: [], clients: [], cur: null } : {}),
@@ -2011,6 +2064,7 @@ export default function PlanforiWebApp({
                       plan: (data.user!.plan as PlanKey) || state.plan || "starter",
                       planStatus: (data.user!.planStatus as PlanStatus) || "trialing",
                       trialEndsAt: data.user!.trialEndsAt ?? null,
+                      welcomeTourDone: true,
                       profile: {
                         ...(switchedUser ? {} : state.profile ?? {}),
                         ...(cachedWorkspace.profile ?? {}),
@@ -2026,6 +2080,7 @@ export default function PlanforiWebApp({
                     } catch {
                       // Ignore
                     }
+                    setAppLoading(true)
                     window.location.href = "/app"
                     return
                   }
@@ -2100,7 +2155,7 @@ export default function PlanforiWebApp({
           </div>
         ) : null}
 
-        {state.screen === "type" ? (
+        {!appLoading && state.screen === "type" ? (
           <div className="pf-center-card pf-fade-in text-left max-w-lg mx-auto">
             <button
               type="button"
@@ -2143,7 +2198,7 @@ export default function PlanforiWebApp({
           </div>
         ) : null}
 
-        {state.screen === "country" ? (
+        {!appLoading && state.screen === "country" ? (
           <div className="pf-center-card pf-fade-in text-left max-w-lg mx-auto">
             <button
               type="button"
@@ -2233,7 +2288,7 @@ export default function PlanforiWebApp({
           </div>
         ) : null}
 
-        {state.screen === "wiz" ? (
+        {!appLoading && state.screen === "wiz" ? (
           <div className="pf-center-card pf-fade-in text-left max-w-xl mx-auto">
             <div className="flex items-center gap-3 mb-5">
               <button
@@ -2438,7 +2493,7 @@ export default function PlanforiWebApp({
           </div>
         ) : null}
 
-        {state.screen === "main" ? (
+        {!appLoading && state.screen === "main" ? (
           <div className="pf-app-layout">
             <aside className="pf-sidebar">
               <div className="space-y-1">
@@ -3673,7 +3728,7 @@ export default function PlanforiWebApp({
           </div>
         ) : null}
 
-        {state.screen === "ws" && currentEvent ? (
+        {!appLoading && state.screen === "ws" && currentEvent ? (
           <div className="pf-ws-shell pf-fade-in">
             <div className="pf-ws-header">
               <button
@@ -5715,33 +5770,71 @@ export default function PlanforiWebApp({
                                   Add
                                 </button>
                                 <label className="px-3.5 py-2.5 rounded-full border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
-                                  Upload
+                                  {galleryUploadProgress !== null ? `${galleryUploadProgress}%` : "Upload"}
                                   <input
                                     type="file"
-                                    accept="image/*"
+                                    accept="image/*,video/*"
                                     className="hidden"
-                                    onChange={(e) =>
-                                      readImageFile(e.target.files?.[0], (url) =>
+                                    disabled={galleryUploadProgress !== null}
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0]
+                                      e.target.value = ""
+                                      if (!file) return
+                                      setGalleryUploadProgress(0)
+                                      try {
+                                        const uploaded = await uploadMediaWithR2Fallback(
+                                          file,
+                                          `galleries/${cleanSlug || "event"}`,
+                                          (pct) => setGalleryUploadProgress(pct)
+                                        )
                                         updateCurrentEvent((ev) => ({
                                           ...ev,
                                           galleryPhotos: [
                                             ...(ev.galleryPhotos ?? []),
                                             {
                                               id: `gal_${Date.now()}`,
-                                              url,
+                                              url: uploaded.url,
+                                              storageKey: uploaded.storageKey,
                                               uploadedBy: site.coupleNames || "Host",
-                                              caption: "Host upload",
+                                              caption: uploaded.mediaType === "video" ? "Host video" : "Host upload",
                                               date: isoDate(new Date()),
                                             },
                                           ],
                                         }))
-                                      )
-                                    }
+                                        triggerToast(
+                                          uploaded.mediaType === "video"
+                                            ? "Video uploaded to digital gallery"
+                                            : "Photo uploaded to digital gallery"
+                                        )
+                                      } catch (err) {
+                                        triggerToast(
+                                          err instanceof Error ? err.message : "Could not upload media"
+                                        )
+                                      } finally {
+                                        setGalleryUploadProgress(null)
+                                      }
+                                    }}
                                   />
                                 </label>
                               </div>
+                              {galleryUploadProgress !== null ? (
+                                <div className="mb-3 space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-[#475467]">
+                                    <span>Uploading media…</span>
+                                    <span>{galleryUploadProgress}%</span>
+                                  </div>
+                                  <div className="h-2 w-full rounded-full bg-[#fdf4e8] overflow-hidden border border-[#161616]/20">
+                                    <div
+                                      className="h-full bg-[#e0559f] transition-all duration-150"
+                                      style={{ width: `${galleryUploadProgress}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              ) : null}
                               <div className="flex flex-wrap gap-2">
-                                {site.galleryUrls.map((url, idx) => (
+                                {site.galleryUrls
+                                  .filter((url) => Boolean(url && url.trim()))
+                                  .map((url, idx) => (
                                   <div key={`preset_${idx}`} className="relative">
                                     <img
                                       src={url}
@@ -5762,13 +5855,25 @@ export default function PlanforiWebApp({
                                     </button>
                                   </div>
                                 ))}
-                                {(currentEvent.galleryPhotos ?? []).map((photo) => (
+                                {(currentEvent.galleryPhotos ?? [])
+                                  .filter((photo) => Boolean(photo.url && photo.url.trim()))
+                                  .map((photo) => (
                                   <div key={photo.id} className="relative" title={`Uploaded by ${photo.uploadedBy}`}>
-                                    <img
-                                      src={photo.url}
-                                      alt={photo.caption || photo.uploadedBy}
-                                      className="w-14 h-14 rounded-xl object-cover border-2 border-[#e0559f]"
-                                    />
+                                    {isVideoMedia(photo.url) ? (
+                                      <video
+                                        src={photo.url}
+                                        muted
+                                        playsInline
+                                        preload="metadata"
+                                        className="w-14 h-14 rounded-xl object-cover border-2 border-[#e0559f]"
+                                      />
+                                    ) : (
+                                      <img
+                                        src={photo.url}
+                                        alt={photo.caption || photo.uploadedBy}
+                                        className="w-14 h-14 rounded-xl object-cover border-2 border-[#e0559f]"
+                                      />
+                                    )}
                                     <button
                                       type="button"
                                       aria-label="Remove guest photo"
@@ -6045,7 +6150,9 @@ export default function PlanforiWebApp({
                                 </span>
                               </div>
                               <div className="grid grid-cols-3 gap-2.5">
-                                {site.galleryUrls.map((url, idx) => (
+                                {site.galleryUrls
+                                  .filter((url) => Boolean(url && url.trim()))
+                                  .map((url, idx) => (
                                   <img
                                     key={`g_${idx}`}
                                     src={url}
@@ -6053,7 +6160,9 @@ export default function PlanforiWebApp({
                                     className="w-full h-24 rounded-xl object-cover border border-[#161616]"
                                   />
                                 ))}
-                                {(currentEvent.galleryPhotos ?? []).map((photo) => (
+                                {(currentEvent.galleryPhotos ?? [])
+                                  .filter((photo) => Boolean(photo.url && photo.url.trim()))
+                                  .map((photo) => (
                                   <div key={photo.id} className="relative rounded-xl overflow-hidden border border-[#161616]">
                                     <img
                                       src={photo.url}
@@ -6782,12 +6891,21 @@ export default function PlanforiWebApp({
       {/* Interactive Welcome Guide Overlay (one step at a time with Skip) */}
       {(tourForceOpen ||
         (hydrated &&
+          !appLoading &&
           !isAuthRoute &&
+          state.authenticated &&
           state.screen === "main" &&
           state.type !== "vendor" &&
           state.events.length === 0 &&
-          !state.welcomeTourDone)) ? (
+          !state.welcomeTourDone &&
+          !hasCompletedWelcomeTour(state.email))) ? (
         (() => {
+          const finishTour = () => {
+            markWelcomeTourCompleted(state.email)
+            setTourForceOpen(false)
+            setTourStep(0)
+            setState((p) => ({ ...p, welcomeTourDone: true }))
+          }
           const TOUR_STEPS = [
             {
               icon: Globe,
@@ -6796,8 +6914,8 @@ export default function PlanforiWebApp({
               desc: `Your workspace is currently set to ${countryInfo.country} (${countryInfo.currency}). You can switch countries or override your display currency anytime in Profile.`,
               actionLabel: "Open Profile Settings",
               onAction: () => {
-                setTourForceOpen(false)
-                setState((p) => ({ ...p, welcomeTourDone: true, nav: "me" }))
+                finishTour()
+                setState((p) => ({ ...p, nav: "me" }))
               },
             },
             {
@@ -6807,8 +6925,7 @@ export default function PlanforiWebApp({
               desc: "Tap New Event to pick your occasion (Wedding, Birthday, Memorial, Graduation, or Custom), set your date and guest count, and unlock your event workspace.",
               actionLabel: "Create First Event",
               onAction: () => {
-                setTourForceOpen(false)
-                setState((p) => ({ ...p, welcomeTourDone: true }))
+                finishTour()
                 startWizard()
               },
             },
@@ -6819,8 +6936,7 @@ export default function PlanforiWebApp({
               desc: "Planfori automatically splits your budget across Venue, Catering, Decor, Photography, and more—and builds a countdown checklist tailored to your event.",
               actionLabel: "Try Budget Wizard",
               onAction: () => {
-                setTourForceOpen(false)
-                setState((p) => ({ ...p, welcomeTourDone: true }))
+                finishTour()
                 startWizard()
               },
             },
@@ -6831,8 +6947,7 @@ export default function PlanforiWebApp({
               desc: "Customize your own wedding or event website, collect RSVPs and cash/wishlist gifts, and print a QR code so guests can upload photos live.",
               actionLabel: "Explore Plans",
               onAction: () => {
-                setTourForceOpen(false)
-                setState((p) => ({ ...p, welcomeTourDone: true }))
+                finishTour()
                 setUpgradeModal({ highlightPlan: "premium" })
               },
             },
@@ -6841,9 +6956,7 @@ export default function PlanforiWebApp({
           const StepIcon = current.icon
           const isLast = tourStep >= TOUR_STEPS.length - 1
           const closeTour = () => {
-            setTourForceOpen(false)
-            setTourStep(0)
-            setState((p) => ({ ...p, welcomeTourDone: true }))
+            finishTour()
           }
 
           return (

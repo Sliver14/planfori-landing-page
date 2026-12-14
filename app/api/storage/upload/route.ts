@@ -4,18 +4,28 @@ import { createPresignedUploadUrl, isR2Configured, uploadBufferToR2 } from "@/li
 export const runtime = "nodejs"
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024 // 10 MB
-const MAX_VIDEO_BYTES = 25 * 1024 * 1024 // 25 MB
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024 // 100 MB
 const ALLOWED_MEDIA_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
+  "image/avif",
   "image/heic",
   "image/heif",
   "video/mp4",
   "video/webm",
   "video/quicktime",
+  "video/x-m4v",
+  "video/3gpp",
+  "video/ogg",
 ])
+
+function isAllowedMediaType(mime: string): boolean {
+  const clean = mime.toLowerCase().trim()
+  if (!clean) return true
+  return ALLOWED_MEDIA_TYPES.has(clean) || clean.startsWith("image/") || clean.startsWith("video/")
+}
 
 export async function POST(request: Request) {
   if (!isR2Configured()) {
@@ -37,8 +47,8 @@ export async function POST(request: Request) {
       if (!(file instanceof File)) {
         return NextResponse.json({ error: "Missing file." }, { status: 400 })
       }
-      if (file.type && !ALLOWED_MEDIA_TYPES.has(file.type)) {
-        return NextResponse.json({ error: "Unsupported media format." }, { status: 400 })
+      if (file.type && !isAllowedMediaType(file.type)) {
+        return NextResponse.json({ error: `Unsupported media format (${file.type}).` }, { status: 400 })
       }
       const isVideo = file.type.startsWith("video/")
       const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES
@@ -58,8 +68,12 @@ export async function POST(request: Request) {
       })
 
       return NextResponse.json({ ok: true, ...uploaded }, { status: 201 })
-    } catch {
-      return NextResponse.json({ error: "Failed to upload file to Cloudflare R2." }, { status: 500 })
+    } catch (err) {
+      console.error("[storage:upload:multipart]", err)
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Failed to upload file to Cloudflare R2." },
+        { status: 500 }
+      )
     }
   }
 
@@ -74,13 +88,17 @@ export async function POST(request: Request) {
     const contentType = (body.contentType || "image/webp").trim()
     const folder = (body.folder || "events").trim()
 
-    if (!ALLOWED_MEDIA_TYPES.has(contentType)) {
-      return NextResponse.json({ error: "Unsupported media format." }, { status: 400 })
+    if (!isAllowedMediaType(contentType)) {
+      return NextResponse.json({ error: `Unsupported media format (${contentType}).` }, { status: 400 })
     }
 
     const signed = await createPresignedUploadUrl({ folder, filename, contentType })
     return NextResponse.json({ ok: true, ...signed }, { status: 200 })
-  } catch {
-    return NextResponse.json({ error: "Invalid upload request." }, { status: 400 })
+  } catch (err) {
+    console.error("[storage:upload:presign]", err)
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Invalid upload request." },
+      { status: 400 }
+    )
   }
 }
