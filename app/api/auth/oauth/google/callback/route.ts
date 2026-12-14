@@ -1,6 +1,7 @@
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import {
+  getCookieDomain,
   getPublicOrigin,
   isGoogleOAuthConfigured,
   setSessionCookie,
@@ -30,7 +31,11 @@ export async function GET(request: Request) {
 
   const jar = await cookies()
   const rawState = jar.get("pf_oauth_state")?.value
+  const domain = getCookieDomain(origin)
   jar.delete("pf_oauth_state")
+  if (domain) {
+    jar.set("pf_oauth_state", "", { path: "/", domain, maxAge: 0 })
+  }
 
   let expectedState = ""
   let requestedPlan = "starter"
@@ -98,9 +103,10 @@ export async function GET(request: Request) {
       accountType: requestedRole,
     })
 
-    await setSessionCookie(user.id, user.email)
+    await setSessionCookie(user.id, user.email, origin)
     return NextResponse.redirect(`${origin}/app?auth=google`)
-  } catch {
+  } catch (err) {
+    console.error("[oauth:google:callback]", err)
     return NextResponse.redirect(
       `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
     )

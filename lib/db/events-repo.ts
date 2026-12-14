@@ -148,6 +148,12 @@ async function hydrateEventRecord(evt: typeof events.$inferSelect): Promise<Seri
   }
 }
 
+function clampPgInt(val: unknown, fallback = 0): number {
+  const n = Math.round(Number(val))
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(2147483647, Math.max(-2147483648, n))
+}
+
 export async function upsertEventFromClient(params: {
   ownerEmail: string
   country: string
@@ -157,19 +163,30 @@ export async function upsertEventFromClient(params: {
   const db = getDb()
   const email = params.ownerEmail.trim().toLowerCase() || "demo@planfori.com"
   const ev = params.event
-  const rawSub = typeof ev.website?.subdomain === "string" ? ev.website.subdomain : ev.name
+  const safeClientEventId = clampPgInt(ev.id, 1)
+  const safeGuestCount = clampPgInt(ev.guests, 100)
+  const safeBudget = clampPgInt(ev.budget, 0)
+  const safeGl = Array.isArray(ev.gl) ? ev.gl : []
+  const safeReg = Array.isArray(ev.registry) ? ev.registry : []
+  const safeAlloc = ev.alloc ?? {}
+  const safeExp = Array.isArray(ev.exp) ? ev.exp : []
+  const safeVend = Array.isArray(ev.vend) ? ev.vend : []
+  const safeTasks = Array.isArray(ev.tasks) ? ev.tasks : []
+  const safeSouv = ev.souv ?? { unit: 0, state: "Idea" }
+  const safeWebsite = ev.website ?? {}
+  const rawSub = typeof safeWebsite.subdomain === "string" ? safeWebsite.subdomain : ev.name
   const subdomain =
     rawSub
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
-      .replace(/^-|-$/g, "") || `event-${ev.id}`
+      .replace(/^-|-$/g, "") || `event-${safeClientEventId}`
 
   await db
     .insert(users)
     .values({
       email,
-      accountType: params.accountType === "pro" ? "pro" : "ind",
-      country: params.country === "GH" ? "GH" : "NG",
+      accountType: params.accountType === "pro" ? "pro" : params.accountType === "vendor" ? "vendor" : "ind",
+      country: params.country || "Nigeria",
     })
     .onConflictDoNothing({ target: users.email })
 
@@ -188,21 +205,21 @@ export async function upsertEventFromClient(params: {
       .update(events)
       .set({
         name: ev.name,
-        category: ev.cat,
-        eventDate: ev.date,
-        location: ev.loc,
-        guestCount: ev.guests,
-        budget: ev.budget,
-        mode: ev.mode,
-        clientName: ev.client,
+        category: ev.cat || "Wedding",
+        eventDate: ev.date || "",
+        location: ev.loc || "",
+        guestCount: safeGuestCount,
+        budget: safeBudget,
+        mode: ev.mode || "auto",
+        clientName: ev.client ?? null,
         done: Boolean(ev.done),
-        allocJson: ev.alloc,
-        expensesJson: ev.exp,
-        vendorsJson: ev.vend,
-        tasksJson: ev.tasks,
-        souvenirsJson: ev.souv,
+        allocJson: safeAlloc,
+        expensesJson: safeExp,
+        vendorsJson: safeVend,
+        tasksJson: safeTasks,
+        souvenirsJson: safeSouv,
         giftAccountJson: ev.giftAccount ?? null,
-        websiteJson: ev.website,
+        websiteJson: safeWebsite,
         updatedAt: new Date(),
       })
       .where(eq(events.id, eventUuid))
@@ -213,25 +230,25 @@ export async function upsertEventFromClient(params: {
     const [inserted] = await db
       .insert(events)
       .values({
-        clientEventId: ev.id,
+        clientEventId: safeClientEventId,
         ownerEmail: email,
         name: ev.name,
-        category: ev.cat,
-        eventDate: ev.date,
-        location: ev.loc,
-        guestCount: ev.guests,
-        budget: ev.budget,
-        mode: ev.mode,
-        clientName: ev.client,
+        category: ev.cat || "Wedding",
+        eventDate: ev.date || "",
+        location: ev.loc || "",
+        guestCount: safeGuestCount,
+        budget: safeBudget,
+        mode: ev.mode || "auto",
+        clientName: ev.client ?? null,
         done: Boolean(ev.done),
         subdomain: resolvedSubdomain,
-        allocJson: ev.alloc,
-        expensesJson: ev.exp,
-        vendorsJson: ev.vend,
-        tasksJson: ev.tasks,
-        souvenirsJson: ev.souv,
+        allocJson: safeAlloc,
+        expensesJson: safeExp,
+        vendorsJson: safeVend,
+        tasksJson: safeTasks,
+        souvenirsJson: safeSouv,
         giftAccountJson: ev.giftAccount ?? null,
-        websiteJson: ev.website,
+        websiteJson: safeWebsite,
       })
       .returning({ id: events.id })
     eventUuid = inserted.id
@@ -239,9 +256,9 @@ export async function upsertEventFromClient(params: {
 
   // Sync guests
   await db.delete(guests).where(eq(guests.eventId, eventUuid))
-  if (ev.gl.length > 0) {
+  if (safeGl.length > 0) {
     await db.insert(guests).values(
-      ev.gl.map((g) => ({
+      safeGl.map((g) => ({
         eventId: eventUuid,
         name: g.n,
         groupName: g.g || "Family",
@@ -254,13 +271,13 @@ export async function upsertEventFromClient(params: {
 
   // Sync registry items
   await db.delete(registryItems).where(eq(registryItems.eventId, eventUuid))
-  if (ev.registry.length > 0) {
+  if (safeReg.length > 0) {
     await db.insert(registryItems).values(
-      ev.registry.map((r) => ({
+      safeReg.map((r) => ({
         eventId: eventUuid,
         clientItemId: r.id,
         name: r.name,
-        targetPrice: Math.round(r.price || 0),
+        targetPrice: clampPgInt(r.price, 0),
         note: r.note || "Gift",
         imageUrl: r.imageUrl ?? null,
       }))

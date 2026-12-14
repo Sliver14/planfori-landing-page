@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
-import { getPublicOrigin, isAppleOAuthConfigured } from "@/lib/auth"
+import { getCookieDomain, getPublicOrigin, isAppleOAuthConfigured } from "@/lib/auth"
 
 export const runtime = "nodejs"
 
@@ -22,12 +22,14 @@ export async function GET(request: Request) {
 
   const state = crypto.randomBytes(24).toString("hex")
   const jar = await cookies()
+  const domain = getCookieDomain(origin)
   jar.set("pf_oauth_state", JSON.stringify({ state, plan, role }), {
     httpOnly: true,
     sameSite: "none",
     secure: true,
     path: "/",
     maxAge: 600,
+    ...(domain ? { domain } : {}),
   })
 
   const redirectUri = `${origin}/api/auth/oauth/apple/callback`

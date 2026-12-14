@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import {
   createAppleClientSecret,
   decodeJwtPayload,
+  getCookieDomain,
   getPublicOrigin,
   isAppleOAuthConfigured,
   setSessionCookie,
@@ -34,7 +35,11 @@ export async function POST(request: Request) {
 
   const jar = await cookies()
   const rawState = jar.get("pf_oauth_state")?.value
+  const domain = getCookieDomain(origin)
   jar.delete("pf_oauth_state")
+  if (domain) {
+    jar.set("pf_oauth_state", "", { path: "/", domain, maxAge: 0 })
+  }
 
   let expectedState = ""
   let requestedPlan = "starter"
@@ -108,9 +113,10 @@ export async function POST(request: Request) {
       accountType: requestedRole,
     })
 
-    await setSessionCookie(user.id, user.email)
+    await setSessionCookie(user.id, user.email, origin)
     return NextResponse.redirect(`${origin}/app?auth=apple`, { status: 303 })
-  } catch {
+  } catch (err) {
+    console.error("[oauth:apple:callback]", err)
     return NextResponse.redirect(
       `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`,
       { status: 303 }

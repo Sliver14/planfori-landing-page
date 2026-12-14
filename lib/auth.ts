@@ -84,21 +84,40 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   }
 }
 
-export async function setSessionCookie(uid: string, email: string) {
+export function getCookieDomain(origin?: string): string | undefined {
+  const target = origin || process.env.NEXT_PUBLIC_APP_URL || ""
+  try {
+    const host = new URL(target).hostname.toLowerCase()
+    if (host === "planfori.com" || host.endsWith(".planfori.com")) {
+      return ".planfori.com"
+    }
+  } catch {
+    // Localhost / invalid URL
+  }
+  return undefined
+}
+
+export async function setSessionCookie(uid: string, email: string, origin?: string) {
   const token = signSessionToken({ uid, email })
   const jar = await cookies()
+  const domain = getCookieDomain(origin)
   jar.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
+    ...(domain ? { domain } : {}),
   })
 }
 
 export async function clearSessionCookie() {
   const jar = await cookies()
+  const domain = getCookieDomain()
   jar.delete(SESSION_COOKIE_NAME)
+  if (domain) {
+    jar.set(SESSION_COOKIE_NAME, "", { path: "/", domain, maxAge: 0 })
+  }
 }
 
 export async function getSessionUser(): Promise<AuthUserRecord | null> {

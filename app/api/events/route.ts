@@ -84,7 +84,8 @@ export async function POST(request: Request) {
       event: body.event,
     })
     return NextResponse.json({ ok: true, ...result }, { status: 200 })
-  } catch {
+  } catch (err) {
+    console.error("[api/events:POST]", err)
     return NextResponse.json({ error: "Failed to sync event." }, { status: 500 })
   }
 }
