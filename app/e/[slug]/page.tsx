@@ -206,13 +206,54 @@ export default function PublicEventWebsitePage() {
   }
 
   useEffect(() => {
-    const queryGuest = new URLSearchParams(window.location.search).get("guest")?.trim() || ""
+    const search = new URLSearchParams(window.location.search)
+    const queryGuest = search.get("guest")?.trim() || ""
+    const isStudioPreview = search.get("preview") === "1"
     if (queryGuest) {
       setGuestParam(queryGuest)
       setRsvpName(queryGuest)
     }
 
+    const loadFromLocalStorage = () => {
+      try {
+        const raw = localStorage.getItem("planfori-web-app-v3")
+        if (!raw) return false
+        const parsed = JSON.parse(raw) as { events?: StoredEvent[]; country?: "NG" | "GH" }
+        if (parsed.country) setCountry(parsed.country)
+        const found = parsed.events?.find(
+          (ev) =>
+            ev.website?.subdomain === slug ||
+            ev.slug === slug ||
+            ev.id === slug ||
+            ev.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === slug,
+        )
+        if (found) {
+          setEventData(found)
+          return true
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return false
+    }
+
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return
+      const payload = ev.data as { type?: string; event?: StoredEvent } | null
+      if (payload?.type === "planfori-preview-update" && payload.event) {
+        setEventData(payload.event)
+      }
+    }
+    window.addEventListener("message", onMessage)
+
     let cancelled = false
+    if (isStudioPreview && loadFromLocalStorage()) {
+      return () => {
+        cancelled = true
+        window.removeEventListener("message", onMessage)
+      }
+    }
+
     fetch(`/api/events/${encodeURIComponent(slug)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { event?: StoredEvent } | null) => {
@@ -220,41 +261,14 @@ export default function PublicEventWebsitePage() {
           setEventData(data.event)
           return
         }
-        try {
-          const raw = localStorage.getItem("planfori-web-app-v3")
-          if (!raw) return
-          const parsed = JSON.parse(raw) as { events?: StoredEvent[]; country?: "NG" | "GH" }
-          if (parsed.country) setCountry(parsed.country)
-          const found = parsed.events?.find(
-            (ev) =>
-              ev.slug === slug ||
-              ev.id === slug ||
-              ev.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === slug,
-          )
-          if (!cancelled && found) setEventData(found)
-        } catch {
-          // Use fallback
-        }
+        if (!cancelled) loadFromLocalStorage()
       })
       .catch(() => {
-        try {
-          const raw = localStorage.getItem("planfori-web-app-v3")
-          if (!raw) return
-          const parsed = JSON.parse(raw) as { events?: StoredEvent[]; country?: "NG" | "GH" }
-          if (parsed.country) setCountry(parsed.country)
-          const found = parsed.events?.find(
-            (ev) =>
-              ev.slug === slug ||
-              ev.id === slug ||
-              ev.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === slug,
-          )
-          if (!cancelled && found) setEventData(found)
-        } catch {
-          // Keep fallback
-        }
+        if (!cancelled) loadFromLocalStorage()
       })
     return () => {
       cancelled = true
+      window.removeEventListener("message", onMessage)
     }
   }, [slug])
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getSessionUser } from "@/lib/auth"
 import { isDatabaseConfigured } from "@/lib/db"
 import {
+  deleteEventForOwner,
   listEventsByOwner,
   type SerializedEvent,
   upsertEventFromClient,
@@ -87,5 +88,41 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[api/events:POST]", err)
     return NextResponse.json({ error: "Failed to sync event." }, { status: 500 })
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ configured: false, ok: true }, { status: 200 })
+  }
+
+  try {
+    const sessionUser = await getSessionUser()
+    if (!sessionUser) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 })
+    }
+
+    const { searchParams } = new URL(request.url)
+    let dbId = searchParams.get("dbId") || undefined
+    let subdomain = searchParams.get("subdomain") || undefined
+
+    try {
+      const body = (await request.json()) as { dbId?: string; subdomain?: string }
+      dbId = body.dbId || dbId
+      subdomain = body.subdomain || subdomain
+    } catch {
+      // Query params only
+    }
+
+    const deleted = await deleteEventForOwner({
+      ownerEmail: sessionUser.email,
+      dbId,
+      subdomain,
+    })
+
+    return NextResponse.json({ ok: true, deleted })
+  } catch (err) {
+    console.error("[api/events:DELETE]", err)
+    return NextResponse.json({ error: "Failed to delete event." }, { status: 500 })
   }
 }

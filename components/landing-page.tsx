@@ -272,6 +272,13 @@ export default function LandingPage() {
             <a href="#contact" onClick={() => setMenuOpen(false)}>
               Contact
             </a>
+            <Link
+              className="lp-btn lp-btn-outline-light"
+              href="/auth?mode=signin"
+              onClick={() => setMenuOpen(false)}
+            >
+              Log in
+            </Link>
             <a className="lp-btn" href="#packages" onClick={() => setMenuOpen(false)}>
               Get started
             </a>

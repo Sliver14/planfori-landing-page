@@ -164,6 +164,7 @@ interface ExpenseItem {
 
 interface EventData {
   id: number
+  dbId?: string
   name: string
   cat: string
   date: string
@@ -923,6 +924,9 @@ export default function PlanforiWebApp({
   const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "look" | "content" | "sections" | "gallery">("basics")
   const [guestsSubTab, setGuestsSubTab] = useState<"rsvp" | "registry" | "souvenirs">("rsvp")
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop")
+  const [websitePreviewMode, setWebsitePreviewMode] = useState<"live" | "mock">("live")
+  const [previewRefreshKey, setPreviewRefreshKey] = useState(0)
+  const previewIframeRef = React.useRef<HTMLIFrameElement | null>(null)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<
     | null
@@ -952,10 +956,12 @@ export default function PlanforiWebApp({
     const queryNotice = params.get("auth_notice")
     const queryErr = params.get("auth_error")
     const queryAuth = params.get("auth")
+    const queryMode = params.get("mode")
     const hasExplicitPlan = Boolean(params.get("plan"))
 
     if (queryNotice) setAuthNotice(queryNotice)
     if (queryErr) setAuthErr(queryErr)
+    if (queryMode === "signin" && !queryErr) setAuthMode("signin")
 
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
@@ -1277,6 +1283,17 @@ export default function PlanforiWebApp({
     }, 900)
     return () => clearTimeout(timer)
   }, [hydrated, currentEvent, state.authenticated, state.email, state.country, state.type])
+
+  useEffect(() => {
+    if (state.tab !== "website" || websitePreviewMode !== "live" || !currentEvent) return
+    const win = previewIframeRef.current?.contentWindow
+    if (!win) return
+    try {
+      win.postMessage({ type: "planfori-preview-update", event: currentEvent }, window.location.origin)
+    } catch {
+      // Ignore cross-frame timing errors
+    }
+  }, [currentEvent, state.tab, websitePreviewMode])
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg)
@@ -5826,7 +5843,26 @@ export default function PlanforiWebApp({
                             <span className="w-2.5 h-2.5 rounded-full bg-[#ffadd9] shrink-0" />
                             <span className="text-xs font-bold truncate">{subdomainUrl}</span>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setWebsitePreviewMode("live")}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                websitePreviewMode === "live" ? "bg-white text-[#161616]" : "text-white/80"
+                              }`}
+                            >
+                              Actual Site
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setWebsitePreviewMode("mock")}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                websitePreviewMode === "mock" ? "bg-white text-[#161616]" : "text-white/80"
+                              }`}
+                            >
+                              Quick Preview
+                            </button>
+                            <span className="h-3.5 w-px bg-white/20 mx-0.5" />
                             <button
                               type="button"
                               onClick={() => setPreviewDevice("desktop")}
@@ -5845,6 +5881,16 @@ export default function PlanforiWebApp({
                             >
                               Mobile
                             </button>
+                            {websitePreviewMode === "live" ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewRefreshKey((k) => k + 1)}
+                                title="Reload actual website preview"
+                                className="p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+                              >
+                                <RotateCcw size={12} />
+                              </button>
+                            ) : null}
                             <a
                               href={localLivePath}
                               target="_blank"
@@ -5861,6 +5907,26 @@ export default function PlanforiWebApp({
                             previewDevice === "mobile" ? "max-w-[390px]" : "w-full"
                           }`}
                         >
+                        {websitePreviewMode === "live" ? (
+                          <iframe
+                            ref={previewIframeRef}
+                            key={`${cleanSlug}-${previewRefreshKey}`}
+                            src={`${localLivePath}?preview=1`}
+                            title={`${currentEvent.name} live website preview`}
+                            className="w-full h-[760px] border-0 bg-white block"
+                            onLoad={() => {
+                              try {
+                                previewIframeRef.current?.contentWindow?.postMessage(
+                                  { type: "planfori-preview-update", event: currentEvent },
+                                  window.location.origin,
+                                )
+                              } catch {
+                                // Ignore
+                              }
+                            }}
+                          />
+                        ) : (
+                        <>
                         <div
                           className="relative p-8 sm:p-10 text-center overflow-hidden"
                           style={{ background: site.primaryColor, color: "#ffffff" }}
@@ -6140,6 +6206,8 @@ export default function PlanforiWebApp({
                             </div>
                           ) : null}
                         </div>
+                        </>
+                        )}
                       </div>
                       </div>
                     </div>
@@ -6502,6 +6570,7 @@ export default function PlanforiWebApp({
                     })
                     triggerToast(`Removed ${targetCat} from budget`)
                   } else {
+                    const targetEvent = state.events.find((ev) => ev.id === pendingDelete.id)
                     setState((prev) => {
                       const remaining = prev.events.filter((ev) => ev.id !== pendingDelete.id)
                       const nextCur =
@@ -6513,6 +6582,16 @@ export default function PlanforiWebApp({
                         screen: nextCur === null && prev.screen === "ws" ? "main" : prev.screen,
                       }
                     })
+                    if (state.authenticated && targetEvent) {
+                      fetch("/api/events", {
+                        method: "DELETE",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          dbId: targetEvent.dbId,
+                          subdomain: targetEvent.website?.subdomain,
+                        }),
+                      }).catch(() => {})
+                    }
                     triggerToast("Event deleted")
                   }
                   setPendingDelete(null)

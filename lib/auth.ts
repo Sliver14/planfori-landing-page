@@ -372,9 +372,9 @@ export function getPublicOrigin(request: Request): string {
 
 /** Host the browser actually used — required for OAuth redirect_uri and cookies. */
 export function getRequestOrigin(request: Request): string {
-  const forwardedHost = request.headers.get("x-forwarded-host")
-  const forwardedProto = request.headers.get("x-forwarded-proto")
-  const host = forwardedHost || request.headers.get("host")
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
+  const host = forwardedHost || request.headers.get("host")?.split(",")[0]?.trim()
   if (host) {
     const hostname = host.split(":")[0].toLowerCase()
     const proto =
@@ -387,4 +387,27 @@ export function getRequestOrigin(request: Request): string {
     return url.origin
   }
   return getPublicOrigin(request)
+}
+
+/** Canonical origin for OAuth redirect_uri so www/apex subdomains match Google Console. */
+export function getOAuthOrigin(request: Request): string {
+  const reqOrigin = getRequestOrigin(request)
+  try {
+    const reqHost = new URL(reqOrigin).hostname.toLowerCase()
+    if (reqHost === "localhost" || reqHost === "127.0.0.1") {
+      return reqOrigin
+    }
+    const publicUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "")
+    if (publicUrl) {
+      const pubHost = new URL(publicUrl).hostname.toLowerCase()
+      if (pubHost !== "localhost" && pubHost !== "127.0.0.1") {
+        if (reqHost === pubHost || reqHost.endsWith(`.${pubHost}`) || pubHost.endsWith(`.${reqHost}`)) {
+          return publicUrl
+        }
+      }
+    }
+  } catch {
+    // Fall back to reqOrigin
+  }
+  return reqOrigin
 }

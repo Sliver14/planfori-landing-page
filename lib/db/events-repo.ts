@@ -298,3 +298,35 @@ export async function upsertEventFromClient(params: {
 
   return { eventId: eventUuid, subdomain }
 }
+
+export async function deleteEventForOwner(params: {
+  ownerEmail: string
+  dbId?: string
+  subdomain?: string
+}): Promise<boolean> {
+  if (!isDatabaseConfigured()) return false
+  const db = getDb()
+  const email = params.ownerEmail.trim().toLowerCase()
+  if (!email) return false
+
+  if (params.dbId) {
+    const deleted = await db
+      .delete(events)
+      .where(and(eq(events.id, params.dbId), eq(events.ownerEmail, email)))
+      .returning({ id: events.id })
+    if (deleted.length > 0) return true
+  }
+
+  if (params.subdomain) {
+    const cleanSlug = params.subdomain.trim().toLowerCase()
+    if (cleanSlug) {
+      const deleted = await db
+        .delete(events)
+        .where(and(eq(events.subdomain, cleanSlug), eq(events.ownerEmail, email)))
+        .returning({ id: events.id })
+      if (deleted.length > 0) return true
+    }
+  }
+
+  return false
+}

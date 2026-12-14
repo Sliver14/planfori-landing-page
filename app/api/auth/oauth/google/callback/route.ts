@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import {
   attachSessionCookie,
   clearOauthStateCookie,
+  getOAuthOrigin,
   getRequestOrigin,
   isGoogleOAuthConfigured,
   upsertOAuthUser,
@@ -12,6 +13,7 @@ export const runtime = "nodejs"
 
 export async function GET(request: Request) {
   const origin = getRequestOrigin(request)
+  const oauthOrigin = getOAuthOrigin(request)
   const { searchParams } = new URL(request.url)
   const code = searchParams.get("code")
   const state = searchParams.get("state")
@@ -58,7 +60,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const redirectUri = `${origin}/auth/google/callback`
+    const redirectUri = `${oauthOrigin}/auth/google/callback`
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },

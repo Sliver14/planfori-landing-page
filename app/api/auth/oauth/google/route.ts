@@ -1,12 +1,13 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
-import { attachOauthStateCookie, getRequestOrigin, isGoogleOAuthConfigured } from "@/lib/auth"
+import { attachOauthStateCookie, getOAuthOrigin, getRequestOrigin, isGoogleOAuthConfigured } from "@/lib/auth"
 import { normalizePlanKey } from "@/lib/plans"
 
 export const runtime = "nodejs"
 
 export async function GET(request: Request) {
   const origin = getRequestOrigin(request)
+  const oauthOrigin = getOAuthOrigin(request)
   const { searchParams } = new URL(request.url)
   const plan = normalizePlanKey(searchParams.get("plan") || "starter")
   const role = searchParams.get("role") === "vendor" ? "vendor" : "ind"
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   }
 
   const state = crypto.randomBytes(24).toString("hex")
-  const redirectUri = `${origin}/auth/google/callback`
+  const redirectUri = `${oauthOrigin}/auth/google/callback`
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
     redirect_uri: redirectUri,
