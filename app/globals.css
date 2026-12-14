@@ -519,6 +519,22 @@ textarea {
   pointer-events: auto;
 }
 
+@media (max-width: 640px) {
+  .pf-floating-dock {
+    left: 50%;
+    right: auto;
+    bottom: 16px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    justify-content: center;
+    transform: translateX(-50%);
+    animation: pf-cta-dock-float 4.2s ease-in-out infinite;
+  }
+  .pf-floating-dock-hidden {
+    transform: translateX(-50%) translateY(20px) scale(0.95);
+  }
+}
+
 .lp-reveal {
   opacity: 0;
   transform: translateY(22px);

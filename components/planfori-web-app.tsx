@@ -1660,9 +1660,10 @@ export default function PlanforiWebApp({
                 href={`/api/auth/oauth/apple?plan=${encodeURIComponent(
                   isVendorAuth ? "vendor_free" : state.plan || "starter"
                 )}${isVendorAuth ? "&role=vendor" : ""}`}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#161616] border-2 border-[#161616] text-xs font-extrabold text-white hover:opacity-90 transition-opacity"
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-[#161616] text-xs font-extrabold hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: "#161616", color: "#ffffff" }}
               >
-                <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <svg className="w-4 h-4 shrink-0" fill="#ffffff" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
                 </svg>
                 <span>Apple</span>
@@ -1894,22 +1895,16 @@ export default function PlanforiWebApp({
               </button>
             ) : null}
 
-            <div className="mt-4 pt-3 border-t border-[#E4E7EC] text-center">
-              {isVendorAuth ? (
-                <Link
-                  href="/auth"
-                  className="text-xs font-bold text-[#b8357c] hover:underline"
-                >
-                  Planning an event? Switch to Individual / Pro Planner Sign In &rarr;
-                </Link>
-              ) : (
-                <Link
-                  href="/vendor/auth"
-                  className="text-xs font-bold text-[#b8357c] hover:underline"
-                >
-                  Are you an event vendor? Sign in on Vendor Portal &rarr;
-                </Link>
-              )}
+            <div className="mt-5 px-3.5 py-2.5 rounded-xl bg-[#fdf4e8] border border-[#161616]/15 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#475467]">
+                {isVendorAuth ? "Planning an event?" : "Event vendor?"}
+              </span>
+              <Link
+                href={isVendorAuth ? "/auth" : "/vendor/auth"}
+                className="text-xs font-extrabold text-[#b8357c] hover:underline"
+              >
+                {isVendorAuth ? "Planner Sign In" : "Vendor Portal"} &rarr;
+              </Link>
             </div>
           </div>
         ) : null}
@@ -3340,32 +3335,31 @@ export default function PlanforiWebApp({
                               </div>
                             </div>
 
-                            <h2 className="text-base font-extrabold text-[#161616] pt-2">
-                              Workspace Role
-                            </h2>
-                            <div className="grid grid-cols-3 gap-2">
-                              {(
-                                [
-                                  ["ind", "Host", "Your own events"],
-                                  ["pro", "Pro Planner", "Client events"],
-                                  ["vendor", "Vendor", "Works & souvenirs"],
-                                ] as const
-                              ).map(([role, title, desc]) => (
-                                <button
-                                  key={role}
-                                  type="button"
-                                  onClick={() => {
-                                    setState((p) => ({ ...p, type: role, nav: "home" }))
-                                    triggerToast(`Switched to ${title}`)
-                                  }}
-                                  className={`pf-select-card text-left p-3 ${
-                                    state.type === role ? "pf-selected" : ""
-                                  }`}
-                                >
-                                  <div className="font-extrabold text-xs text-[#161616]">{title}</div>
-                                  <div className="text-[10px] text-[#475467] mt-0.5">{desc}</div>
-                                </button>
-                              ))}
+                            <div className="pt-2 border-t border-[#E4E7EC] flex items-center justify-between gap-3">
+                              <div>
+                                <div className="text-xs font-extrabold text-[#161616]">
+                                  Account Type:{" "}
+                                  {state.type === "vendor"
+                                    ? "Event Vendor"
+                                    : state.type === "pro"
+                                      ? "Pro Planner"
+                                      : "Event Host"}
+                                </div>
+                                <div className="text-[11px] text-[#475467]">
+                                  {state.type === "vendor"
+                                    ? "Vendor Portal account"
+                                    : state.type === "pro"
+                                      ? "Multi-client planner workspace"
+                                      : "Upgrade to Planners for client workspaces"}
+                                </div>
+                              </div>
+                              <span className="pf-chip pf-chip-pink shrink-0">
+                                {state.type === "vendor"
+                                  ? "Vendor"
+                                  : state.type === "pro"
+                                    ? "Pro"
+                                    : "Host"}
+                              </span>
                             </div>
                           </div>
 
