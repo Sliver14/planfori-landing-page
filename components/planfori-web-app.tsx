@@ -240,6 +240,8 @@ interface AppState {
   screen: Screen
   type: AccountType | null
   country: CountryCode
+  currencyOverride?: string
+  dismissedAlertIds?: string[]
   email: string
   authenticated?: boolean
   authProvider?: string
@@ -533,57 +535,7 @@ const VENDORS: [string, string, number, number, string][] = [
 ]
 
 function buildDefaultVendorCatalog(): VendorProfile[] {
-  return VENDORS.map(([cat, name, basePrice, rating, loc], idx) => ({
-    id: `v_${idx}`,
-    name,
-    cat,
-    loc,
-    basePrice,
-    bio: `Trusted ${cat.toLowerCase()} partner delivering memorable celebrations across ${loc}.`,
-    works: [
-      {
-        id: `vw_${idx}_1`,
-        type: "image",
-        url: idx % 2 === 0 ? "/celebration-editorial.png" : "/partyhub-discovery.png",
-        caption: `${name} recent event showcase`,
-        date: "2026-08-01",
-      },
-    ],
-    souvenirs:
-      cat === "Souvenirs"
-        ? [
-            {
-              id: `vs_${idx}_1`,
-              vendorId: `v_${idx}`,
-              vendorName: name,
-              title: "Mini Scented Candle & Thank-You Card",
-              description: "Free DIY/budget-friendly souvenir idea for intimate weddings and showers.",
-              isFree: true,
-              price: 0,
-              imageUrl: "/partyhub-profile.png",
-            },
-            {
-              id: `vs_${idx}_2`,
-              vendorId: `v_${idx}`,
-              vendorName: name,
-              title: "Monogrammed Satin Gift Box Set",
-              description: "Ready-to-brand luxury guest takeaway box with ribbon.",
-              isFree: false,
-              price: 3500,
-              imageUrl: "/partyhub-discovery.png",
-            },
-          ]
-        : [],
-    reviews: [
-      {
-        id: `vr_${idx}_1`,
-        author: "Tola & Femi",
-        rating: Math.round(rating),
-        comment: `Super reliable ${cat.toLowerCase()} team — delivered right on schedule.`,
-        date: "2026-08-05",
-      },
-    ],
-  }))
+  return []
 }
 
 function isoDate(d: Date) {
@@ -865,13 +817,14 @@ export default function PlanforiWebApp({
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   // Auth inputs
-  const [authMode, setAuthMode] = useState<"signup" | "signin">("signup")
+  const [authMode, setAuthMode] = useState<"signup" | "signin" | "forgot">("signup")
   const [nameInput, setNameInput] = useState("")
   const [emailInput, setEmailInput] = useState("")
   const [pwInput, setPwInput] = useState("")
   const [authErr, setAuthErr] = useState("")
   const [authBusy, setAuthBusy] = useState(false)
   const [authNotice, setAuthNotice] = useState<string | null>(null)
+  const [forgotSent, setForgotSent] = useState(false)
   const [oauthProviders, setOauthProviders] = useState({ google: false, apple: false })
 
   // Plan & Upgrade modal
@@ -1019,26 +972,34 @@ export default function PlanforiWebApp({
           if (data?.providers) setOauthProviders(data.providers)
           if (data?.authenticated && data.user) {
             const u = data.user
-            setState((prev) => ({
-              ...prev,
-              authenticated: true,
-              email: u.email,
-              authProvider: u.authProvider,
-              type: (u.accountType as AccountType) || prev.type || "ind",
-              country: (u.country as CountryCode) || prev.country,
-              plan: u.plan || prev.plan || "starter",
-              planStatus: u.planStatus || prev.planStatus || "trialing",
-              trialEndsAt: u.trialEndsAt ?? prev.trialEndsAt ?? null,
-              profile: {
-                ...(prev.profile ?? {}),
-                name: prev.profile?.name || u.name || undefined,
-                avatarUrl: prev.profile?.avatarUrl || u.avatarUrl || undefined,
-              },
-              screen:
-                prev.screen === "welcome" || prev.screen === "signup"
-                  ? "main"
-                  : prev.screen,
-            }))
+            setState((prev) => {
+              const switchedUser =
+                prev.email && prev.email.toLowerCase() !== u.email.toLowerCase()
+              return {
+                ...prev,
+                ...(switchedUser ? { events: [], clients: [], cur: null } : {}),
+                authenticated: true,
+                email: u.email,
+                authProvider: u.authProvider,
+                type: (u.accountType as AccountType) || prev.type || "ind",
+                country: (u.country as CountryCode) || prev.country,
+                plan: u.plan || prev.plan || "starter",
+                planStatus: u.planStatus || prev.planStatus || "trialing",
+                trialEndsAt: u.trialEndsAt ?? prev.trialEndsAt ?? null,
+                profile: {
+                  ...(switchedUser ? {} : prev.profile ?? {}),
+                  name: (switchedUser ? undefined : prev.profile?.name) || u.name || undefined,
+                  avatarUrl:
+                    (switchedUser ? undefined : prev.profile?.avatarUrl) ||
+                    u.avatarUrl ||
+                    undefined,
+                },
+                screen:
+                  prev.screen === "welcome" || prev.screen === "signup"
+                    ? "main"
+                    : prev.screen,
+              }
+            })
             if (queryAuth) {
               setToastMsg(`Signed in with ${queryAuth.toUpperCase()}`)
               setTimeout(() => setToastMsg(null), 2600)
@@ -1069,6 +1030,18 @@ export default function PlanforiWebApp({
         }
       )
       .catch(() => {})
+
+    fetch("/api/vendors")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { vendors?: VendorProfile[] } | null) => {
+        if (data?.vendors && Array.isArray(data.vendors)) {
+          setState((prev) => ({
+            ...prev,
+            vendorCatalog: data.vendors,
+          }))
+        }
+      })
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -1080,7 +1053,27 @@ export default function PlanforiWebApp({
     }
   }, [state, hydrated])
 
-  const countryInfo = getCurrencyForCountry(state.country)
+  const baseCountryInfo = getCurrencyForCountry(state.country)
+  const CURRENCY_MAP: Record<string, { symbol: string; rate: number }> = {
+    NGN: { symbol: "₦", rate: 1 },
+    GHS: { symbol: "GH₵", rate: 0.012 },
+    USD: { symbol: "$", rate: 0.00065 },
+    GBP: { symbol: "£", rate: 0.0005 },
+    EUR: { symbol: "€", rate: 0.0006 },
+    CAD: { symbol: "CA$", rate: 0.0009 },
+    AUD: { symbol: "A$", rate: 0.001 },
+    ZAR: { symbol: "R", rate: 0.012 },
+    KES: { symbol: "KSh ", rate: 0.085 },
+    INR: { symbol: "₹", rate: 0.055 },
+    AED: { symbol: "AED ", rate: 0.0024 },
+  }
+  const activeCurrencyCode = state.currencyOverride || baseCountryInfo.currency
+  const countryInfo = {
+    ...baseCountryInfo,
+    currency: activeCurrencyCode,
+    symbol: CURRENCY_MAP[activeCurrencyCode]?.symbol ?? baseCountryInfo.symbol,
+    rate: CURRENCY_MAP[activeCurrencyCode]?.rate ?? baseCountryInfo.rate,
+  }
   const currencySymbol = countryInfo.symbol
   const money = (n: number) => `${currencySymbol}${Math.round(n).toLocaleString()}`
   const vp = (base: number) => Math.round(base * countryInfo.rate)
@@ -1117,18 +1110,40 @@ export default function PlanforiWebApp({
   }, [vendorCatalog, state.myVendorId, state.profile, state.country])
 
   const updateMyVendor = (updater: (v: VendorProfile) => VendorProfile) => {
+    let savedProfile: VendorProfile | null = null
     setState((prev) => {
-      const baseList =
-        prev.vendorCatalog && prev.vendorCatalog.length > 0
-          ? prev.vendorCatalog
-          : buildDefaultVendorCatalog()
+      const baseList = prev.vendorCatalog ?? []
       const targetId = prev.myVendorId || "v_my_biz"
       const exists = baseList.some((v) => v.id === targetId)
       const nextList = exists
-        ? baseList.map((v) => (v.id === targetId ? updater(v) : v))
-        : [updater(myVendor), ...baseList]
+        ? baseList.map((v) => {
+            if (v.id !== targetId) return v
+            savedProfile = updater(v)
+            return savedProfile
+          })
+        : [(savedProfile = updater(myVendor)), ...baseList]
       return { ...prev, myVendorId: targetId, vendorCatalog: nextList }
     })
+    if (savedProfile) {
+      fetch("/api/vendors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(savedProfile),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res: { vendorId?: string } | null) => {
+          if (res?.vendorId) {
+            setState((prev) => ({
+              ...prev,
+              myVendorId: res.vendorId,
+              vendorCatalog: (prev.vendorCatalog ?? []).map((v) =>
+                v.id === savedProfile?.id ? { ...v, id: res.vendorId! } : v
+              ),
+            }))
+          }
+        })
+        .catch(() => {})
+    }
   }
 
   const vendorRatingStats = (v: VendorProfile) => {
@@ -1351,38 +1366,95 @@ export default function PlanforiWebApp({
     )
   }
 
-  const alerts: {
+  interface AppAlert {
+    id: string
     icon: LucideIconComponent
     title: string
     sub: string
     tone: "red" | "orange" | "navy"
-  }[] = []
+    eventId?: number
+    targetTab?: WsTab
+  }
+
+  const allAlerts: AppAlert[] = []
   state.events.forEach((e) => {
     e.tasks
       .filter((t) => !t.done)
       .forEach((t) => {
         const d = daysLeft(t.due)
         if (d < 0) {
-          alerts.push({ icon: AlertCircle, title: `Overdue: ${t.t}`, sub: e.name, tone: "red" })
+          allAlerts.push({
+            id: `task_overdue_${e.id}_${t.id}`,
+            icon: AlertCircle,
+            title: `Overdue: ${t.t}`,
+            sub: `${e.name} · Tap to open checklist`,
+            tone: "red",
+            eventId: e.id,
+            targetTab: "tasks",
+          })
         } else if (d <= 14) {
-          alerts.push({ icon: Clock, title: `Due in ${d}d: ${t.t}`, sub: e.name, tone: "navy" })
+          allAlerts.push({
+            id: `task_due_${e.id}_${t.id}`,
+            icon: Clock,
+            title: `Due in ${d}d: ${t.t}`,
+            sub: `${e.name} · Tap to open checklist`,
+            tone: "navy",
+            eventId: e.id,
+            targetTab: "tasks",
+          })
         }
       })
     e.vend
       .filter((x) => x.status === "Booked" && x.quote && x.quote > paidForVendor(x))
-      .forEach((x) =>
-        alerts.push({
+      .forEach((x, idx) =>
+        allAlerts.push({
+          id: `vend_bal_${e.id}_${idx}_${x.name}`,
           icon: CreditCard,
           title: `${x.name} balance ${money((x.quote ?? 0) - paidForVendor(x))}`,
-          sub: e.name,
+          sub: `${e.name} · Tap to record payment`,
           tone: "orange",
+          eventId: e.id,
+          targetTab: "bookings",
         })
       )
     const pendingRsvps = e.gl.filter((g) => g.r === "Pending").length
     if (pendingRsvps) {
-      alerts.push({ icon: Mail, title: `${pendingRsvps} RSVPs pending`, sub: e.name, tone: "navy" })
+      allAlerts.push({
+        id: `rsvp_pending_${e.id}_${pendingRsvps}`,
+        icon: Mail,
+        title: `${pendingRsvps} RSVPs pending`,
+        sub: `${e.name} · Tap to manage guests`,
+        tone: "navy",
+        eventId: e.id,
+        targetTab: "guests",
+      })
+    }
+    const giftCount = (e.giftContributions ?? []).length
+    if (giftCount > 0) {
+      allAlerts.push({
+        id: `gifts_${e.id}_${giftCount}`,
+        icon: Gift,
+        title: `${giftCount} gift contribution(s) recorded`,
+        sub: `${e.name} · Tap to view registry`,
+        tone: "orange",
+        eventId: e.id,
+        targetTab: "guests",
+      })
     }
   })
+
+  if (entitlements.status === "trialing" && entitlements.trialDaysLeft <= 3) {
+    allAlerts.push({
+      id: `trial_expiring_${entitlements.trialDaysLeft}`,
+      icon: Crown,
+      title: `${entitlements.trialDaysLeft} day(s) left in your ${entitlements.definition.name} trial`,
+      sub: "Upgrade anytime to keep your premium features active",
+      tone: "orange",
+    })
+  }
+
+  const dismissedSet = new Set(state.dismissedAlertIds ?? [])
+  const alerts = allAlerts.filter((a) => !dismissedSet.has(a.id))
 
   return (
     <div className="pf-shell">
@@ -1619,15 +1691,39 @@ export default function PlanforiWebApp({
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
             />
-            <label className="pf-label">Password</label>
-            <input
-              className="pf-input"
-              type="password"
-              placeholder="At least 6 characters"
-              value={pwInput}
-              onChange={(e) => setPwInput(e.target.value)}
-            />
+            {authMode !== "forgot" ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <label className="pf-label mb-0">Password</label>
+                  {authMode === "signin" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode("forgot")
+                        setAuthErr("")
+                        setForgotSent(false)
+                      }}
+                      className="text-[11px] font-bold text-[#b8357c] hover:underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  ) : null}
+                </div>
+                <input
+                  className="pf-input mt-1"
+                  type="password"
+                  placeholder="At least 6 characters"
+                  value={pwInput}
+                  onChange={(e) => setPwInput(e.target.value)}
+                />
+              </>
+            ) : null}
             {authErr ? <p className="text-xs font-semibold text-[#D92D20] mb-2">{authErr}</p> : null}
+            {authMode === "forgot" && forgotSent ? (
+              <div className="p-3.5 rounded-xl bg-[#ECFDF3] border border-[#36A875] text-xs font-semibold text-[#067647] mb-3">
+                If an account exists for that email, we have sent a password reset link. Check your inbox.
+              </div>
+            ) : null}
             <button
               type="button"
               disabled={authBusy}
@@ -1635,6 +1731,27 @@ export default function PlanforiWebApp({
               onClick={async () => {
                 if (!/^\S+@\S+\.\S+$/.test(emailInput.trim())) {
                   setAuthErr("Please enter a valid email address.")
+                  return
+                }
+                if (authMode === "forgot") {
+                  setAuthErr("")
+                  setAuthBusy(true)
+                  try {
+                    const res = await fetch("/api/auth/forgot-password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ email: emailInput.trim() }),
+                    })
+                    if (!res.ok) {
+                      setAuthErr("Unable to send reset link right now. Please try again.")
+                      return
+                    }
+                    setForgotSent(true)
+                  } catch {
+                    setAuthErr("Network error. Please try again.")
+                  } finally {
+                    setAuthBusy(false)
+                  }
                   return
                 }
                 if (pwInput.length < 6) {
@@ -1676,8 +1793,11 @@ export default function PlanforiWebApp({
                     return
                   }
                   if (authMode === "signin") {
+                    const switchedUser =
+                      state.email && state.email.toLowerCase() !== data.user!.email.toLowerCase()
                     const nextState: AppState = {
                       ...state,
+                      ...(switchedUser ? { events: [], clients: [], cur: null } : {}),
                       authenticated: true,
                       authProvider: "email",
                       email: data.user!.email,
@@ -1685,8 +1805,10 @@ export default function PlanforiWebApp({
                       planStatus: (data.user!.planStatus as PlanStatus) || "trialing",
                       trialEndsAt: data.user!.trialEndsAt ?? null,
                       profile: {
-                        ...(state.profile ?? {}),
-                        name: data.user!.name || state.profile?.name,
+                        ...(switchedUser ? {} : state.profile ?? {}),
+                        name:
+                          data.user!.name ||
+                          (switchedUser ? undefined : state.profile?.name),
                       },
                       screen: "main",
                     }
@@ -1700,6 +1822,9 @@ export default function PlanforiWebApp({
                   }
                   setState((p) => ({
                     ...p,
+                    events: [],
+                    clients: [],
+                    cur: null,
                     authenticated: true,
                     authProvider: "email",
                     email: data.user!.email,
@@ -1712,15 +1837,14 @@ export default function PlanforiWebApp({
                       : (data.user!.planStatus as PlanStatus) || "trialing",
                     trialEndsAt: data.user!.trialEndsAt ?? null,
                     profile: {
-                      ...(p.profile ?? {}),
-                      name: data.user!.name || p.profile?.name,
+                      name: data.user!.name || nameInput.trim() || undefined,
                     },
                     screen: isVendorAuth ? "country" : "type",
                   }))
                   triggerToast(
                     isVendorAuth
                       ? "Vendor account created!"
-                      : "Account created — 14-day trial active!"
+                      : "Account created — welcome email sent!"
                   )
                 } catch {
                   setAuthErr("Network error. Please try again.")
@@ -1731,13 +1855,27 @@ export default function PlanforiWebApp({
             >
               {authBusy
                 ? "Please wait..."
-                : authMode === "signup"
-                  ? isVendorAuth
-                    ? "Create Free Vendor Account"
-                    : "Create Account & Start Free Trial"
-                  : "Sign In"}{" "}
+                : authMode === "forgot"
+                  ? "Send Reset Link"
+                  : authMode === "signup"
+                    ? isVendorAuth
+                      ? "Create Free Vendor Account"
+                      : "Create Account & Start Free Trial"
+                    : "Sign In"}{" "}
               <ArrowRight size={16} />
             </button>
+            {authMode === "forgot" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin")
+                  setAuthErr("")
+                }}
+                className="w-full text-center text-xs font-bold text-[#475467] hover:text-[#161616] mt-2 cursor-pointer"
+              >
+                &larr; Back to Sign In
+              </button>
+            ) : null}
 
             <div className="mt-4 pt-3 border-t border-[#E4E7EC] text-center">
               {isVendorAuth ? (
@@ -2493,18 +2631,95 @@ export default function PlanforiWebApp({
                         {state.type === "pro" ? "Professional Planner Workspace" : "Personal Event Hub"}
                       </span>
                       <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1 tracking-tight">
-                        Welcome back{state.email ? `, ${state.email.split("@")[0]}` : ""}
+                        Welcome{state.profile?.name ? `, ${state.profile.name}` : state.email ? `, ${state.email.split("@")[0]}` : ""}
                       </h1>
                       <p className="text-xs sm:text-sm text-[#CBD5E1] mt-1">
                         {state.events.length
                           ? "Track your active events, budgets, vendor bookings, and upcoming deadlines."
-                          : "Create your first event to start planning with automated budgets and checklists."}
+                          : "Your workspace is clean and ready. Follow the quick walkthrough below to plan your first event."}
                       </p>
                     </div>
                     <button type="button" onClick={startWizard} className="pf-btn pf-btn-primary pf-cta-float shrink-0">
                       <Plus size={16} /> New Event
                     </button>
                   </div>
+
+                  {state.events.length === 0 ? (
+                    <div className="pf-card bg-[#fdf4e8] space-y-4 pf-fade-in">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="pf-chip pf-chip-pink mb-1">Welcome Guide</span>
+                          <h2 className="text-lg font-extrabold text-[#161616]">
+                            Get started in 4 quick steps
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={startWizard}
+                          className="pf-btn pf-btn-primary"
+                        >
+                          <Plus size={15} /> Create Your First Event
+                        </button>
+                      </div>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {[
+                          {
+                            step: "1",
+                            title: "Set Region & Currency",
+                            desc: `Currently set to ${countryInfo.country} (${countryInfo.currency}). Update anytime in Profile.`,
+                            action: () => setState((p) => ({ ...p, nav: "me" })),
+                            cta: "Open Profile",
+                          },
+                          {
+                            step: "2",
+                            title: "Create Your First Event",
+                            desc: "Pick Wedding, Birthday, Memorial, or any celebration to generate a tailored plan.",
+                            action: startWizard,
+                            cta: "New Event",
+                          },
+                          {
+                            step: "3",
+                            title: "Auto-Allocate Budget",
+                            desc: "Split your total budget across Venue, Catering, Decor & more with one click.",
+                            action: startWizard,
+                            cta: "Start Wizard",
+                          },
+                          {
+                            step: "4",
+                            title: "Publish Website & QR Gallery",
+                            desc: "Share your custom event link for RSVPs, gifts, and live guest photos.",
+                            action: () =>
+                              setUpgradeModal({ highlightPlan: "premium" }),
+                            cta: "View Plans",
+                          },
+                        ].map((item) => (
+                          <div
+                            key={item.step}
+                            className="p-4 rounded-2xl bg-white border border-[#161616]/20 flex flex-col justify-between gap-3"
+                          >
+                            <div>
+                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#161616] text-[#ffadd9] text-xs font-extrabold mb-2">
+                                {item.step}
+                              </span>
+                              <div className="text-sm font-extrabold text-[#161616]">
+                                {item.title}
+                              </div>
+                              <p className="text-xs text-[#475467] mt-1 leading-relaxed">
+                                {item.desc}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={item.action}
+                              className="text-xs font-extrabold text-[#b8357c] text-left hover:underline cursor-pointer"
+                            >
+                              {item.cta} &rarr;
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     {state.type === "pro" ? (
@@ -2735,6 +2950,17 @@ export default function PlanforiWebApp({
                       </button>
                     ))}
                   </div>
+                  {vendorCatalog.length === 0 ? (
+                    <div className="pf-card text-center py-12 space-y-2 mb-4">
+                      <Compass size={26} className="mx-auto text-[#e0559f]" />
+                      <div className="text-base font-extrabold text-[#161616]">
+                        No vendors listed yet
+                      </div>
+                      <p className="text-xs text-[#475467] max-w-md mx-auto">
+                        Verified event vendors who register through the Vendor Portal will appear here with their photos, videos, and souvenir packages.
+                      </p>
+                    </div>
+                  ) : null}
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {vendorCatalog
                       .map((v, idx) => ({ v, idx }))
@@ -2798,15 +3024,45 @@ export default function PlanforiWebApp({
               ) : null}
 
               {state.nav === "alerts" ? (
-                <div>
-                  <h1 className="text-2xl font-extrabold text-[#161616] mb-4">Notifications</h1>
+                <div className="max-w-2xl space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h1 className="text-2xl font-extrabold text-[#161616]">Notifications</h1>
+                      <p className="text-xs text-[#475467]">
+                        Click any notification to jump straight to that task, vendor balance, or guest list.
+                      </p>
+                    </div>
+                    {alerts.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setState((p) => ({
+                            ...p,
+                            dismissedAlertIds: Array.from(
+                              new Set([
+                                ...(p.dismissedAlertIds ?? []),
+                                ...alerts.map((a) => a.id),
+                              ])
+                            ),
+                          }))
+                          triggerToast("All notifications marked as read")
+                        }}
+                        className="text-xs font-bold px-3.5 py-2 rounded-full bg-white border border-[#161616]/25 text-[#161616] hover:bg-[#fdf4e8] cursor-pointer"
+                      >
+                        Mark all read
+                      </button>
+                    ) : null}
+                  </div>
                   {alerts.length === 0 ? (
-                    <div className="pf-card text-center py-10 text-[#475467]">
-                      All caught up. No upcoming deadlines or balances due.
+                    <div className="pf-card text-center py-10 text-[#475467] space-y-2">
+                      <p className="text-sm font-semibold">All caught up!</p>
+                      <p className="text-xs">
+                        No upcoming deadlines, pending RSVPs, or vendor balances due.
+                      </p>
                     </div>
                   ) : (
-                    <div className="space-y-2.5 max-w-2xl">
-                      {alerts.map((a, i) => {
+                    <div className="space-y-2.5">
+                      {alerts.map((a) => {
                         const Icon = a.icon
                         const badgeClass =
                           a.tone === "red"
@@ -2815,14 +3071,49 @@ export default function PlanforiWebApp({
                             ? "pf-icon-pink"
                             : "pf-icon-ink"
                         return (
-                          <div key={i} className="pf-card flex items-center gap-3.5">
-                            <span className={`pf-icon-badge ${badgeClass}`}>
-                              <Icon size={16} />
-                            </span>
-                            <div>
-                              <div className="font-semibold text-sm text-[#161616]">{a.title}</div>
-                              <div className="text-xs text-[#475467]">{a.sub}</div>
-                            </div>
+                          <div
+                            key={a.id}
+                            className="pf-card flex items-center justify-between gap-3 hover:border-[#e0559f] transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (a.eventId && a.targetTab) {
+                                  setState((p) => ({
+                                    ...p,
+                                    screen: "ws",
+                                    cur: a.eventId!,
+                                    tab: a.targetTab!,
+                                  }))
+                                } else {
+                                  setUpgradeModal({ highlightPlan: "premium" })
+                                }
+                              }}
+                              className="flex items-center gap-3.5 text-left flex-1 min-w-0 cursor-pointer bg-transparent border-0 p-0"
+                            >
+                              <span className={`pf-icon-badge shrink-0 ${badgeClass}`}>
+                                <Icon size={16} />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm text-[#161616] truncate">
+                                  {a.title}
+                                </div>
+                                <div className="text-xs text-[#475467] truncate">{a.sub}</div>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setState((p) => ({
+                                  ...p,
+                                  dismissedAlertIds: [...(p.dismissedAlertIds ?? []), a.id],
+                                }))
+                              }
+                              className="text-xs font-bold text-[#667085] hover:text-[#161616] px-2 py-1 cursor-pointer shrink-0"
+                              aria-label="Dismiss notification"
+                            >
+                              <X size={15} />
+                            </button>
                           </div>
                         )
                       })}
@@ -3010,29 +3301,66 @@ export default function PlanforiWebApp({
                             <h2 className="text-base font-extrabold text-[#161616]">
                               Country &amp; Currency
                             </h2>
-                            <div className="grid grid-cols-2 gap-2.5">
-                              {(
-                                [
-                                  ["NG", "Nigeria", "Naira (₦)"],
-                                  ["GH", "Ghana", "Cedi (GH₵)"],
-                                ] as const
-                              ).map(([code, name, curr]) => (
-                                <button
-                                  key={code}
-                                  type="button"
-                                  onClick={() => {
-                                    setState((p) => ({ ...p, country: code }))
-                                    triggerToast(`Switched to ${name}`)
+                            <div className="grid sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="pf-label">Country / Region</label>
+                                <select
+                                  className="pf-input mb-0"
+                                  value={normalizeCountryName(state.country)}
+                                  onChange={(e) => {
+                                    const nextCountry = e.target.value
+                                    setState((p) => ({
+                                      ...p,
+                                      country: nextCountry,
+                                      currencyOverride: undefined,
+                                    }))
+                                    if (state.authenticated) {
+                                      fetch("/api/auth/me", {
+                                        method: "PATCH",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ country: nextCountry }),
+                                      }).catch(() => {})
+                                    }
+                                    triggerToast(`Country updated to ${nextCountry}`)
                                   }}
-                                  className={`pf-select-card text-left ${
-                                    state.country === code ? "pf-selected" : ""
-                                  }`}
                                 >
-                                  <CountryBadge code={code} />
-                                  <div className="font-extrabold text-sm text-[#161616] mt-2">{name}</div>
-                                  <div className="text-[11px] text-[#475467]">{curr}</div>
-                                </button>
-                              ))}
+                                  {COUNTRIES.map((c) => (
+                                    <option key={c} value={c}>
+                                      {c}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="pf-label">Currency</label>
+                                <select
+                                  className="pf-input mb-0"
+                                  value={activeCurrencyCode}
+                                  onChange={(e) => {
+                                    const nextCurr = e.target.value
+                                    setState((p) => ({ ...p, currencyOverride: nextCurr }))
+                                    triggerToast(`Currency switched to ${nextCurr}`)
+                                  }}
+                                >
+                                  {[
+                                    ["NGN", "NGN (₦) — Nigerian Naira"],
+                                    ["GHS", "GHS (GH₵) — Ghanaian Cedi"],
+                                    ["USD", "USD ($) — US Dollar"],
+                                    ["GBP", "GBP (£) — British Pound"],
+                                    ["EUR", "EUR (€) — Euro"],
+                                    ["CAD", "CAD (CA$) — Canadian Dollar"],
+                                    ["AUD", "AUD (A$) — Australian Dollar"],
+                                    ["ZAR", "ZAR (R) — South African Rand"],
+                                    ["KES", "KES (KSh) — Kenyan Shilling"],
+                                    ["INR", "INR (₹) — Indian Rupee"],
+                                    ["AED", "AED — UAE Dirham"],
+                                  ].map(([code, label]) => (
+                                    <option key={code} value={code}>
+                                      {label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
                             </div>
 
                             <h2 className="text-base font-extrabold text-[#161616] pt-2">
@@ -3602,6 +3930,17 @@ export default function PlanforiWebApp({
                       </button>
                     ))}
                   </div>
+                  {vendorCatalog.length === 0 ? (
+                    <div className="pf-card text-center py-12 space-y-2">
+                      <Compass size={26} className="mx-auto text-[#e0559f]" />
+                      <div className="text-base font-extrabold text-[#161616]">
+                        No vendors listed yet
+                      </div>
+                      <p className="text-xs text-[#475467] max-w-md mx-auto">
+                        Verified event vendors who register through the Vendor Portal will appear here with their photos, videos, and souvenir packages.
+                      </p>
+                    </div>
+                  ) : null}
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {vendorCatalog
                       .map((v, idx) => ({ v, idx }))
@@ -6175,10 +6514,7 @@ export default function PlanforiWebApp({
                           date: isoDate(new Date()),
                         }
                         setState((prev) => {
-                          const list =
-                            prev.vendorCatalog && prev.vendorCatalog.length > 0
-                              ? prev.vendorCatalog
-                              : buildDefaultVendorCatalog()
+                          const list = prev.vendorCatalog ?? []
                           return {
                             ...prev,
                             vendorCatalog: list.map((item) =>
@@ -6188,6 +6524,11 @@ export default function PlanforiWebApp({
                             ),
                           }
                         })
+                        fetch(`/api/vendors/${encodeURIComponent(v.id)}/reviews`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify(review),
+                        }).catch(() => {})
                         setReviewComment("")
                         triggerToast("Rating submitted")
                       }}

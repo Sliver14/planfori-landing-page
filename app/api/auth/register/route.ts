@@ -1,9 +1,10 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
-import { hashPassword, setSessionCookie } from "@/lib/auth"
+import { getPublicOrigin, hashPassword, setSessionCookie } from "@/lib/auth"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import { users } from "@/lib/db/schema"
+import { sendWelcomeEmail } from "@/lib/email/resend"
 import { normalizePlanKey, resolvePlanEntitlements } from "@/lib/plans"
 
 export const runtime = "nodejs"
@@ -87,6 +88,13 @@ export async function POST(request: Request) {
       .returning()
 
     await setSessionCookie(created.id, created.email)
+
+    sendWelcomeEmail({
+      to: created.email,
+      name: created.name,
+      accountType: created.accountType,
+      origin: getPublicOrigin(request),
+    }).catch(() => {})
 
     const user = {
       id: created.id,

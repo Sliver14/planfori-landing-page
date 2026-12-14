@@ -3,6 +3,7 @@ import { cookies } from "next/headers"
 import { eq } from "drizzle-orm"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import { users } from "@/lib/db/schema"
+import { sendWelcomeEmail } from "@/lib/email/resend"
 import { normalizePlanKey, type PlanKey } from "@/lib/plans"
 
 export const SESSION_COOKIE_NAME = "pf_session"
@@ -219,6 +220,12 @@ export async function upsertOAuthUser(input: {
       trialEndsAt: trialEnds,
     })
     .returning()
+
+  sendWelcomeEmail({
+    to: inserted.email,
+    name: inserted.name,
+    accountType: inserted.accountType,
+  }).catch(() => {})
 
   return {
     id: inserted.id,

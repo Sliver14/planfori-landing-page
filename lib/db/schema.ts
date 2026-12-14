@@ -36,6 +36,8 @@ export const users = pgTable("users", {
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   paystackReference: text("paystack_reference"),
   planUpdatedAt: timestamp("plan_updated_at", { withTimezone: true }),
+  resetTokenHash: text("reset_token_hash"),
+  resetTokenExpiresAt: timestamp("reset_token_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -122,5 +124,21 @@ export const galleryPhotos = pgTable("gallery_photos", {
   storageKey: text("storage_key"),
   uploadedBy: text("uploaded_by").notNull().default("Guest"),
   caption: text("caption"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const vendorListings = pgTable("vendor_listings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerEmail: text("owner_email").notNull().unique(),
+  name: text("name").notNull(),
+  category: text("category").notNull().default("Decoration"),
+  location: text("location").notNull().default("Lagos"),
+  basePrice: integer("base_price").notNull().default(0),
+  bio: text("bio").notNull().default(""),
+  phone: text("phone").default(""),
+  worksJson: jsonb("works_json").$type<unknown[]>().notNull().default([]),
+  souvenirsJson: jsonb("souvenirs_json").$type<unknown[]>().notNull().default([]),
+  reviewsJson: jsonb("reviews_json").$type<unknown[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
