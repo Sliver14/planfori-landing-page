@@ -1,14 +1,14 @@
 import crypto from "node:crypto"
-import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
-import { getCookieDomain, getPublicOrigin, isGoogleOAuthConfigured } from "@/lib/auth"
+import { attachOauthStateCookie, getRequestOrigin, isGoogleOAuthConfigured } from "@/lib/auth"
+import { normalizePlanKey } from "@/lib/plans"
 
 export const runtime = "nodejs"
 
 export async function GET(request: Request) {
-  const origin = getPublicOrigin(request)
+  const origin = getRequestOrigin(request)
   const { searchParams } = new URL(request.url)
-  const plan = searchParams.get("plan") || "starter"
+  const plan = normalizePlanKey(searchParams.get("plan") || "starter")
   const role = searchParams.get("role") === "vendor" ? "vendor" : "ind"
   const authPath = role === "vendor" ? "/vendor/auth" : "/auth"
 
@@ -21,20 +21,9 @@ export async function GET(request: Request) {
   }
 
   const state = crypto.randomBytes(24).toString("hex")
-  const jar = await cookies()
-  const domain = getCookieDomain(origin)
-  jar.set("pf_oauth_state", JSON.stringify({ state, plan, role }), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 600,
-    ...(domain ? { domain } : {}),
-  })
-
   const redirectUri = `${origin}/auth/google/callback`
   const params = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID!,
+    client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
     redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid email profile",
@@ -43,5 +32,7 @@ export async function GET(request: Request) {
     prompt: "select_account",
   })
 
-  return NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`)
+  const response = NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`)
+  attachOauthStateCookie(response, JSON.stringify({ state, plan, role }), origin)
+  return response
 }

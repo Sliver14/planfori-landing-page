@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq } from "drizzle-orm"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import {
   events,
@@ -135,7 +135,7 @@ async function hydrateEventRecord(evt: typeof events.$inferSelect): Promise<Seri
       amount: c.amount,
       message: c.message ?? undefined,
       method: c.method,
-      date: c.createdAt.toISOString().slice(0, 10),
+      date: new Date(c.createdAt).toISOString().slice(0, 10),
     })),
     galleryPhotos: photoRows.map((p) => ({
       id: p.id,
@@ -143,7 +143,7 @@ async function hydrateEventRecord(evt: typeof events.$inferSelect): Promise<Seri
       storageKey: p.storageKey ?? undefined,
       uploadedBy: p.uploadedBy,
       caption: p.caption ?? undefined,
-      date: p.createdAt.toISOString().slice(0, 10),
+      date: new Date(p.createdAt).toISOString().slice(0, 10),
     })),
   }
 }
@@ -191,11 +191,23 @@ export async function upsertEventFromClient(params: {
     .onConflictDoNothing({ target: users.email })
 
   let resolvedSubdomain = subdomain
-  const [existing] = await db
-    .select()
-    .from(events)
-    .where(eq(events.subdomain, resolvedSubdomain))
-    .limit(1)
+  let existing: (typeof events.$inferSelect) | undefined
+  if (ev.dbId) {
+    const [byId] = await db
+      .select()
+      .from(events)
+      .where(and(eq(events.id, ev.dbId), eq(events.ownerEmail, email)))
+      .limit(1)
+    existing = byId
+  }
+  if (!existing) {
+    const [bySub] = await db
+      .select()
+      .from(events)
+      .where(eq(events.subdomain, resolvedSubdomain))
+      .limit(1)
+    existing = bySub
+  }
 
   let eventUuid: string
 

@@ -1,7 +1,12 @@
-import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
-import { getPublicOrigin, hashPassword, setSessionCookie } from "@/lib/auth"
+import {
+  attachSessionCookie,
+  getPublicOrigin,
+  getRequestOrigin,
+  hashPassword,
+  localUserIdFromEmail,
+} from "@/lib/auth"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { sendWelcomeEmail } from "@/lib/email/resend"
@@ -11,6 +16,7 @@ export const runtime = "nodejs"
 
 export async function POST(request: Request) {
   try {
+    const origin = getRequestOrigin(request)
     const body = (await request.json()) as {
       email?: string
       password?: string
@@ -37,8 +43,7 @@ export async function POST(request: Request) {
     const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
 
     if (!isDatabaseConfigured()) {
-      const uid = `local_${crypto.randomUUID()}`
-      await setSessionCookie(uid, email)
+      const uid = localUserIdFromEmail(email)
       const user = {
         id: uid,
         email,
@@ -51,11 +56,13 @@ export async function POST(request: Request) {
         planStatus: accountType === "vendor" ? "active" : "trialing",
         trialEndsAt: trialEndsAt.toISOString(),
       }
-      return NextResponse.json({
+      const response = NextResponse.json({
         ok: true,
         user,
         entitlements: resolvePlanEntitlements(user),
       })
+      attachSessionCookie(response, uid, email, origin)
+      return response
     }
 
     const db = getDb()
@@ -87,8 +94,6 @@ export async function POST(request: Request) {
       })
       .returning()
 
-    await setSessionCookie(created.id, created.email)
-
     sendWelcomeEmail({
       to: created.email,
       name: created.name,
@@ -109,12 +114,15 @@ export async function POST(request: Request) {
       trialEndsAt: created.trialEndsAt ? created.trialEndsAt.toISOString() : null,
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       user,
       entitlements: resolvePlanEntitlements(user),
     })
-  } catch {
+    attachSessionCookie(response, created.id, created.email, origin)
+    return response
+  } catch (err) {
+    console.error("[auth:register]", err)
     return NextResponse.json(
       { error: "Unable to create account right now. Please try again." },
       { status: 500 },

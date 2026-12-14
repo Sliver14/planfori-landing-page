@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { and, eq, gt } from "drizzle-orm"
-import { hashPassword, setSessionCookie } from "@/lib/auth"
+import { attachSessionCookie, getRequestOrigin, hashPassword } from "@/lib/auth"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 
@@ -56,8 +56,9 @@ export async function POST(request: Request) {
       })
       .where(eq(users.id, found.id))
 
-    await setSessionCookie(found.id, found.email)
-    return NextResponse.json({ ok: true })
+    const response = NextResponse.json({ ok: true })
+    attachSessionCookie(response, found.id, found.email, getRequestOrigin(request))
+    return response
   } catch {
     return NextResponse.json(
       { error: "Unable to reset password right now. Please try again." },

@@ -1,19 +1,19 @@
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import {
+  attachSessionCookie,
+  clearOauthStateCookie,
   createAppleClientSecret,
   decodeJwtPayload,
-  getCookieDomain,
-  getPublicOrigin,
+  getRequestOrigin,
   isAppleOAuthConfigured,
-  setSessionCookie,
   upsertOAuthUser,
 } from "@/lib/auth"
 
 export const runtime = "nodejs"
 
 export async function POST(request: Request) {
-  const origin = getPublicOrigin(request)
+  const origin = getRequestOrigin(request)
 
   if (!isAppleOAuthConfigured()) {
     return NextResponse.redirect(
@@ -35,11 +35,6 @@ export async function POST(request: Request) {
 
   const jar = await cookies()
   const rawState = jar.get("pf_oauth_state")?.value
-  const domain = getCookieDomain(origin)
-  jar.delete("pf_oauth_state")
-  if (domain) {
-    jar.set("pf_oauth_state", "", { path: "/", domain, maxAge: 0 })
-  }
 
   let expectedState = ""
   let requestedPlan = "starter"
@@ -59,9 +54,11 @@ export async function POST(request: Request) {
   const authPath = requestedRole === "vendor" ? "/vendor/auth" : "/auth"
 
   if (!expectedState || expectedState !== state || !code) {
-    return NextResponse.redirect(
+    const failed = NextResponse.redirect(
       `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`
     )
+    clearOauthStateCookie(failed, origin)
+    return failed
   }
 
   try {
@@ -113,13 +110,17 @@ export async function POST(request: Request) {
       accountType: requestedRole,
     })
 
-    await setSessionCookie(user.id, user.email, origin)
-    return NextResponse.redirect(`${origin}/app?auth=apple`, { status: 303 })
+    const response = NextResponse.redirect(`${origin}/app?auth=apple`, { status: 303 })
+    clearOauthStateCookie(response, origin)
+    attachSessionCookie(response, user.id, user.email, origin)
+    return response
   } catch (err) {
     console.error("[oauth:apple:callback]", err)
-    return NextResponse.redirect(
+    const failed = NextResponse.redirect(
       `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to complete Apple sign-in. Please try again.")}`,
       { status: 303 }
     )
+    clearOauthStateCookie(failed, origin)
+    return failed
   }
 }

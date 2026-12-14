@@ -1,17 +1,17 @@
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import {
-  getCookieDomain,
-  getPublicOrigin,
+  attachSessionCookie,
+  clearOauthStateCookie,
+  getRequestOrigin,
   isGoogleOAuthConfigured,
-  setSessionCookie,
   upsertOAuthUser,
 } from "@/lib/auth"
 
 export const runtime = "nodejs"
 
 export async function GET(request: Request) {
-  const origin = getPublicOrigin(request)
+  const origin = getRequestOrigin(request)
   const { searchParams } = new URL(request.url)
   const code = searchParams.get("code")
   const state = searchParams.get("state")
@@ -31,11 +31,6 @@ export async function GET(request: Request) {
 
   const jar = await cookies()
   const rawState = jar.get("pf_oauth_state")?.value
-  const domain = getCookieDomain(origin)
-  jar.delete("pf_oauth_state")
-  if (domain) {
-    jar.set("pf_oauth_state", "", { path: "/", domain, maxAge: 0 })
-  }
 
   let expectedState = ""
   let requestedPlan = "starter"
@@ -55,9 +50,11 @@ export async function GET(request: Request) {
   const authPath = requestedRole === "vendor" ? "/vendor/auth" : "/auth"
 
   if (!expectedState || expectedState !== state) {
-    return NextResponse.redirect(
+    const failed = NextResponse.redirect(
       `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to verify sign-in request. Please try again.")}`
     )
+    clearOauthStateCookie(failed, origin)
+    return failed
   }
 
   try {
@@ -67,29 +64,45 @@ export async function GET(request: Request) {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
-        client_id: process.env.GOOGLE_CLIENT_ID!,
-        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
+        client_secret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
         redirect_uri: redirectUri,
         grant_type: "authorization_code",
       }),
     })
 
-    const tokenJson = (await tokenRes.json()) as { access_token?: string; error_description?: string }
+    const tokenRaw = await tokenRes.text()
+    let tokenJson: { access_token?: string; error?: string; error_description?: string } = {}
+    try {
+      tokenJson = JSON.parse(tokenRaw) as typeof tokenJson
+    } catch {
+      // Non-JSON error response
+    }
     if (!tokenRes.ok || !tokenJson.access_token) {
-      throw new Error(tokenJson.error_description || "Google token exchange failed.")
+      throw new Error(
+        tokenJson.error_description ||
+          tokenJson.error ||
+          `Google token exchange failed (${tokenRes.status}).`
+      )
     }
 
     const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
       headers: { Authorization: `Bearer ${tokenJson.access_token}` },
     })
-    const profile = (await profileRes.json()) as {
+    const profileRaw = await profileRes.text()
+    let profile: {
       sub?: string
       email?: string
       name?: string
       picture?: string
+    } = {}
+    try {
+      profile = JSON.parse(profileRaw) as typeof profile
+    } catch {
+      // Non-JSON error response
     }
 
-    if (!profile.email || !profile.sub) {
+    if (!profileRes.ok || !profile.email || !profile.sub) {
       throw new Error("Google account did not provide an email address.")
     }
 
@@ -103,12 +116,20 @@ export async function GET(request: Request) {
       accountType: requestedRole,
     })
 
-    await setSessionCookie(user.id, user.email, origin)
-    return NextResponse.redirect(`${origin}/app?auth=google`)
+    const response = NextResponse.redirect(`${origin}/app?auth=google`)
+    clearOauthStateCookie(response, origin)
+    attachSessionCookie(response, user.id, user.email, origin)
+    return response
   } catch (err) {
     console.error("[oauth:google:callback]", err)
-    return NextResponse.redirect(
-      `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
+    const detail =
+      process.env.NODE_ENV !== "production" && err instanceof Error && err.message
+        ? ` (${err.message})`
+        : ""
+    const failed = NextResponse.redirect(
+      `${origin}${authPath}?auth_error=${encodeURIComponent(`Unable to complete Google sign-in. Please try again.${detail}`)}`
     )
+    clearOauthStateCookie(failed, origin)
+    return failed
   }
 }

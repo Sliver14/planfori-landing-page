@@ -67,6 +67,7 @@ import { COUNTRIES, getCurrencyForCountry, normalizeCountryName } from "@/lib/co
 import { uploadImageWithR2Fallback, uploadMediaWithR2Fallback } from "@/lib/storage/client-upload"
 import {
   canAccessFeature,
+  normalizePlanKey,
   PLANS,
   PLAN_ORDER,
   requiredPlanForFeature,
@@ -264,6 +265,41 @@ interface AppState {
 }
 
 const STORAGE_KEY = "planfori-web-app-v3"
+
+function workspaceCacheKey(email?: string | null) {
+  const clean = (email || "").trim().toLowerCase()
+  return clean ? `${STORAGE_KEY}:${clean}` : STORAGE_KEY
+}
+
+function toEventData(raw: Record<string, unknown>): EventData {
+  return {
+    id: Number(raw.id) || 1,
+    ...(raw.dbId ? { dbId: String(raw.dbId) } : {}),
+    name: String(raw.name || "Untitled event"),
+    cat: String(raw.cat || "Wedding"),
+    date: String(raw.date || isoDate(new Date())),
+    loc: String(raw.loc || ""),
+    guests: Number(raw.guests) || 0,
+    budget: Number(raw.budget) || 0,
+    mode: raw.mode === "manual" ? "manual" : "auto",
+    client: (raw.client as string | null) ?? null,
+    done: Boolean(raw.done),
+    alloc: (raw.alloc as Record<string, number>) || {},
+    exp: (raw.exp as ExpenseItem[]) || [],
+    vend: (raw.vend as EventVendor[]) || [],
+    gl: (raw.gl as GuestItem[]) || [],
+    souv: {
+      unit: Number((raw.souv as { unit?: number } | undefined)?.unit) || 0,
+      state: ((raw.souv as { state?: SouvenirState } | undefined)?.state as SouvenirState) || "Idea",
+    },
+    registry: (raw.registry as RegistryItem[]) || [],
+    giftAccount: raw.giftAccount as GiftAccountDetails | undefined,
+    giftContributions: raw.giftContributions as GiftContribution[] | undefined,
+    galleryPhotos: raw.galleryPhotos as GalleryPhoto[] | undefined,
+    website: normalizeWebsiteConfig(raw.website || {}),
+    tasks: (raw.tasks as TaskItem[]) || [],
+  }
+}
 
 type LucideIconComponent = React.ComponentType<{ size?: number; className?: string }>
 
@@ -764,6 +800,8 @@ const initialEmptyState: AppState = {
   type: null,
   country: "NG",
   email: "",
+  plan: "starter",
+  planStatus: "trialing",
   events: [],
   clients: [],
   cur: null,
@@ -812,7 +850,8 @@ export default function PlanforiWebApp({
       ? {
           ...initialEmptyState,
           screen: "signup",
-          ...(isVendorAuth ? { type: "vendor", plan: "vendor_free" } : {}),
+          plan: isVendorAuth ? "vendor_free" : "starter",
+          ...(isVendorAuth ? { type: "vendor" } : {}),
         }
       : initialEmptyState
   )
@@ -908,11 +947,12 @@ export default function PlanforiWebApp({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const queryPlan = params.get("plan") as PlanKey | null
+    const queryPlan = normalizePlanKey(params.get("plan"))
     const queryRef = params.get("ref")
     const queryNotice = params.get("auth_notice")
     const queryErr = params.get("auth_error")
     const queryAuth = params.get("auth")
+    const hasExplicitPlan = Boolean(params.get("plan"))
 
     if (queryNotice) setAuthNotice(queryNotice)
     if (queryErr) setAuthErr(queryErr)
@@ -924,8 +964,11 @@ export default function PlanforiWebApp({
         setState((prev) => ({
           ...prev,
           ...parsed,
+          authenticated: isAuthRoute ? false : parsed.authenticated,
           ...(isVendorAuth ? { type: "vendor", plan: "vendor_free" } : {}),
-          ...(queryPlan && !parsed.authenticated && !isVendorAuth ? { plan: queryPlan } : {}),
+          ...(!isVendorAuth && isAuthRoute
+            ? { plan: hasExplicitPlan ? queryPlan : "starter" }
+            : {}),
           screen: isAuthRoute
             ? parsed.screen === "type" || parsed.screen === "country"
               ? isVendorAuth && parsed.screen === "type"
@@ -945,8 +988,8 @@ export default function PlanforiWebApp({
           ...p,
           country: detectedCountry,
           screen: isAuthRoute ? "signup" : "main",
-          ...(isVendorAuth ? { type: "vendor", plan: "vendor_free" } : {}),
-          ...(queryPlan && !isVendorAuth ? { plan: queryPlan } : {}),
+          plan: isVendorAuth ? "vendor_free" : queryPlan,
+          ...(isVendorAuth ? { type: "vendor" } : {}),
         }))
       }
     } catch {
@@ -958,7 +1001,7 @@ export default function PlanforiWebApp({
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
       .then(
-        (
+        async (
           data: {
             authenticated?: boolean
             user?: {
@@ -978,24 +1021,77 @@ export default function PlanforiWebApp({
           if (data?.providers) setOauthProviders(data.providers)
           if (data?.authenticated && data.user) {
             const u = data.user
+            let restored: Partial<AppState> = {}
+            try {
+              const eventsRes = await fetch("/api/events")
+              const eventsJson = eventsRes.ok
+                ? ((await eventsRes.json()) as { events?: Record<string, unknown>[] })
+                : null
+              if (eventsJson?.events && eventsJson.events.length > 0) {
+                const seenIds = new Set<number>()
+                let fallbackId = 1
+                const events = eventsJson.events.map((e) => {
+                  const ev = toEventData(e)
+                  if (seenIds.has(ev.id)) {
+                    while (seenIds.has(fallbackId)) fallbackId += 1
+                    ev.id = fallbackId
+                  }
+                  seenIds.add(ev.id)
+                  return ev
+                })
+                restored = {
+                  events,
+                  cur: events[0]?.id ?? null,
+                  nextId: Math.max(...events.map((e) => e.id), 0) + 1,
+                }
+              }
+            } catch {
+              // Fall through to local cache
+            }
+            if (!restored.events) {
+              try {
+                const cachedRaw = localStorage.getItem(workspaceCacheKey(u.email))
+                if (cachedRaw) {
+                  const cached = JSON.parse(cachedRaw) as Partial<AppState>
+                  if (cached.events && cached.events.length > 0) {
+                    restored = {
+                      events: cached.events,
+                      clients: cached.clients,
+                      cur: cached.cur ?? cached.events[0]?.id ?? null,
+                      nextId: cached.nextId,
+                      profile: cached.profile,
+                    }
+                  }
+                }
+              } catch {
+                // Ignore storage errors
+              }
+            }
             setState((prev) => {
               const switchedUser =
                 prev.email && prev.email.toLowerCase() !== u.email.toLowerCase()
               return {
                 ...prev,
-                ...(switchedUser ? { events: [], clients: [], cur: null } : {}),
+                ...(switchedUser && !restored.events ? { events: [], clients: [], cur: null } : {}),
+                ...restored,
                 authenticated: true,
                 email: u.email,
                 authProvider: u.authProvider,
                 type: (u.accountType as AccountType) || prev.type || "ind",
                 country: (u.country as CountryCode) || prev.country,
-                plan: u.plan || prev.plan || "starter",
-                planStatus: u.planStatus || prev.planStatus || "trialing",
+                plan: (u.plan as PlanKey) || prev.plan || "starter",
+                planStatus: (u.planStatus as PlanStatus) || prev.planStatus || "trialing",
                 trialEndsAt: u.trialEndsAt ?? prev.trialEndsAt ?? null,
                 profile: {
-                  ...(switchedUser ? {} : prev.profile ?? {}),
-                  name: (switchedUser ? undefined : prev.profile?.name) || u.name || undefined,
+                  ...(switchedUser && !restored.profile ? {} : prev.profile ?? {}),
+                  ...(restored.profile ?? {}),
+                  name:
+                    restored.profile?.name ||
+                    (switchedUser ? undefined : prev.profile?.name) ||
+                    u.name ||
+                    undefined,
                   avatarUrl:
+                    restored.profile?.avatarUrl ||
                     (switchedUser ? undefined : prev.profile?.avatarUrl) ||
                     u.avatarUrl ||
                     undefined,
@@ -1010,7 +1106,7 @@ export default function PlanforiWebApp({
               setToastMsg(`Signed in with ${queryAuth.toUpperCase()}`)
               setTimeout(() => setToastMsg(null), 2600)
             }
-            if (queryPlan && queryRef) {
+            if (hasExplicitPlan && queryRef) {
               fetch("/api/billing/verify", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -1030,8 +1126,12 @@ export default function PlanforiWebApp({
                 })
                 .catch(() => {})
             }
-          } else if (queryNotice || queryErr) {
-            setState((prev) => ({ ...prev, screen: "signup" }))
+          } else {
+            if (queryNotice || queryErr) {
+              setState((prev) => ({ ...prev, screen: "signup", authenticated: false }))
+            } else if (isAuthRoute) {
+              setState((prev) => ({ ...prev, authenticated: false }))
+            }
           }
         }
       )
@@ -1054,6 +1154,9 @@ export default function PlanforiWebApp({
     if (!hydrated) return
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      if (state.authenticated && state.email) {
+        localStorage.setItem(workspaceCacheKey(state.email), JSON.stringify(state))
+      }
     } catch {
       // Ignore storage errors
     }
@@ -1159,7 +1262,7 @@ export default function PlanforiWebApp({
   }
 
   useEffect(() => {
-    if (!hydrated || !currentEvent) return
+    if (!hydrated || !state.authenticated || !currentEvent) return
     const timer = setTimeout(() => {
       fetch("/api/events", {
         method: "POST",
@@ -1173,11 +1276,26 @@ export default function PlanforiWebApp({
       }).catch(() => {})
     }, 900)
     return () => clearTimeout(timer)
-  }, [hydrated, currentEvent, state.email, state.country, state.type])
+  }, [hydrated, currentEvent, state.authenticated, state.email, state.country, state.type])
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg)
     setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 2400)
+  }
+
+  const handleSignOut = () => {
+    const targetAuth = state.type === "vendor" ? "/vendor/auth" : "/auth"
+    fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+      try {
+        if (state.email) {
+          localStorage.setItem(workspaceCacheKey(state.email), JSON.stringify(state))
+        }
+        localStorage.removeItem(STORAGE_KEY)
+      } catch {
+        // Ignore storage errors
+      }
+      window.location.href = targetAuth
+    })
   }
 
   const readImageFile = (file: File | undefined, onLoaded: (url: string) => void) => {
@@ -1586,9 +1704,9 @@ export default function PlanforiWebApp({
               </h2>
               {isVendorAuth ? (
                 <span className="pf-chip pf-chip-pink">Vendors · Free</span>
-              ) : state.plan && state.plan !== "starter" ? (
+              ) : authMode === "signup" ? (
                 <span className="pf-chip pf-chip-pink">
-                  {PLANS[state.plan]?.name || "Starter"} · 14d Trial
+                  {PLANS[state.plan || "starter"]?.name || "Starter"} · 14d Trial
                 </span>
               ) : null}
             </div>
@@ -1624,6 +1742,39 @@ export default function PlanforiWebApp({
             {authNotice ? (
               <div className="mb-3 p-3 rounded-xl bg-[#fdf4e8] border border-[#e0559f]/40 text-xs text-[#161616] leading-relaxed">
                 {authNotice}
+              </div>
+            ) : null}
+
+            {/* Plan selector on Create Account */}
+            {!isVendorAuth && authMode === "signup" ? (
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#475467]">
+                    Selected Plan
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#b8357c]">
+                    ${PLANS[state.plan || "starter"]?.priceUsd ?? 9}/mo after 14d trial
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {PLAN_ORDER.map((pk) => {
+                    const active = (state.plan || "starter") === pk
+                    return (
+                      <button
+                        key={pk}
+                        type="button"
+                        onClick={() => setState((p) => ({ ...p, plan: pk }))}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#161616] text-white border-[#161616]"
+                            : "bg-white text-[#475467] border-[#E4E7EC] hover:border-[#161616]/40"
+                        }`}
+                      >
+                        {PLANS[pk].name}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             ) : null}
 
@@ -1813,18 +1964,41 @@ export default function PlanforiWebApp({
                   if (authMode === "signin") {
                     const switchedUser =
                       state.email && state.email.toLowerCase() !== data.user!.email.toLowerCase()
+                    let cachedWorkspace: Partial<AppState> = {}
+                    try {
+                      const cachedRaw = localStorage.getItem(workspaceCacheKey(data.user!.email))
+                      if (cachedRaw) {
+                        const parsedCache = JSON.parse(cachedRaw) as Partial<AppState>
+                        if (parsedCache.events && parsedCache.events.length > 0) {
+                          cachedWorkspace = {
+                            events: parsedCache.events,
+                            clients: parsedCache.clients,
+                            cur: parsedCache.cur ?? parsedCache.events[0]?.id ?? null,
+                            nextId: parsedCache.nextId,
+                            profile: parsedCache.profile,
+                          }
+                        }
+                      }
+                    } catch {
+                      // Ignore storage errors
+                    }
                     const nextState: AppState = {
                       ...state,
                       ...(switchedUser ? { events: [], clients: [], cur: null } : {}),
+                      ...cachedWorkspace,
                       authenticated: true,
                       authProvider: "email",
                       email: data.user!.email,
+                      type: (data.user!.accountType as AccountType) || state.type || "ind",
+                      country: (data.user!.country as CountryCode) || state.country,
                       plan: (data.user!.plan as PlanKey) || state.plan || "starter",
                       planStatus: (data.user!.planStatus as PlanStatus) || "trialing",
                       trialEndsAt: data.user!.trialEndsAt ?? null,
                       profile: {
                         ...(switchedUser ? {} : state.profile ?? {}),
+                        ...(cachedWorkspace.profile ?? {}),
                         name:
+                          cachedWorkspace.profile?.name ||
                           data.user!.name ||
                           (switchedUser ? undefined : state.profile?.name),
                       },
@@ -2288,6 +2462,16 @@ export default function PlanforiWebApp({
                   <Plus size={15} /> New Event
                 </button>
               ) : null}
+              <div className="mt-auto pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="pf-side-link text-[#f97066] hover:bg-white/10"
+                >
+                  <LogOut size={17} />
+                  <span>Log out</span>
+                </button>
+              </div>
             </aside>
 
             <main className="pf-main-pane pf-fade-in">
@@ -3427,14 +3611,7 @@ export default function PlanforiWebApp({
                               <button
                                 type="button"
                                 className="pf-btn pf-btn-danger"
-                                onClick={() => {
-                                  const targetAuth =
-                                    state.type === "vendor" ? "/vendor/auth" : "/auth"
-                                  fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                                    localStorage.removeItem(STORAGE_KEY)
-                                    window.location.href = targetAuth
-                                  })
-                                }}
+                                onClick={handleSignOut}
                               >
                                 <LogOut size={15} /> Sign Out
                               </button>

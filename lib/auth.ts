@@ -1,5 +1,6 @@
 import crypto from "node:crypto"
 import { cookies } from "next/headers"
+import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import { users } from "@/lib/db/schema"
@@ -85,9 +86,12 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 }
 
 export function getCookieDomain(origin?: string): string | undefined {
-  const target = origin || process.env.NEXT_PUBLIC_APP_URL || ""
+  const target = origin || ""
+  if (!target) return undefined
   try {
-    const host = new URL(target).hostname.toLowerCase()
+    const host = (
+      target.includes("://") ? new URL(target).hostname : target.split(":")[0]
+    ).toLowerCase()
     if (host === "planfori.com" || host.endsWith(".planfori.com")) {
       return ".planfori.com"
     }
@@ -97,27 +101,74 @@ export function getCookieDomain(origin?: string): string | undefined {
   return undefined
 }
 
-export async function setSessionCookie(uid: string, email: string, origin?: string) {
-  const token = signSessionToken({ uid, email })
-  const jar = await cookies()
-  const domain = getCookieDomain(origin)
-  jar.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_TTL_SECONDS,
-    ...(domain ? { domain } : {}),
-  })
+type SessionCookieOptions = {
+  httpOnly: true
+  sameSite: "lax" | "none"
+  secure: boolean
+  path: string
+  maxAge: number
+  domain?: string
 }
 
-export async function clearSessionCookie() {
-  const jar = await cookies()
-  const domain = getCookieDomain()
-  jar.delete(SESSION_COOKIE_NAME)
-  if (domain) {
-    jar.set(SESSION_COOKIE_NAME, "", { path: "/", domain, maxAge: 0 })
+function sessionCookieOptions(origin?: string, maxAge = SESSION_TTL_SECONDS): SessionCookieOptions {
+  const domain = getCookieDomain(origin)
+  const isHttps = origin ? origin.startsWith("https://") : process.env.NODE_ENV === "production"
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge,
+    ...(domain ? { domain } : {}),
   }
+}
+
+/** Next.js 16 route handlers only attach cookies via NextResponse, not cookies().set(). */
+export function attachSessionCookie(
+  response: NextResponse,
+  uid: string,
+  email: string,
+  origin?: string,
+) {
+  response.cookies.set(SESSION_COOKIE_NAME, signSessionToken({ uid, email }), sessionCookieOptions(origin))
+  return response
+}
+
+export function attachClearedSessionCookie(response: NextResponse, origin?: string) {
+  const expired = sessionCookieOptions(origin, 0)
+  response.cookies.set(SESSION_COOKIE_NAME, "", expired)
+  if (expired.domain) {
+    response.cookies.set(SESSION_COOKIE_NAME, "", { path: "/", domain: expired.domain, maxAge: 0 })
+  }
+  return response
+}
+
+export function attachOauthStateCookie(
+  response: NextResponse,
+  value: string,
+  origin?: string,
+  extra?: { sameSite?: "lax" | "none"; secure?: boolean },
+) {
+  response.cookies.set("pf_oauth_state", value, {
+    ...sessionCookieOptions(origin, 600),
+    ...(extra?.sameSite ? { sameSite: extra.sameSite } : {}),
+    ...(extra?.secure !== undefined ? { secure: extra.secure } : {}),
+  })
+  return response
+}
+
+export function clearOauthStateCookie(response: NextResponse, origin?: string) {
+  const expired = sessionCookieOptions(origin, 0)
+  response.cookies.set("pf_oauth_state", "", expired)
+  if (expired.domain) {
+    response.cookies.set("pf_oauth_state", "", { path: "/", domain: expired.domain, maxAge: 0 })
+  }
+  return response
+}
+
+export function localUserIdFromEmail(email: string): string {
+  const hash = crypto.createHash("sha256").update(email.toLowerCase().trim()).digest("hex")
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`
 }
 
 export async function getSessionUser(): Promise<AuthUserRecord | null> {
@@ -159,7 +210,7 @@ export async function getSessionUser(): Promise<AuthUserRecord | null> {
     country: user.country,
     plan: user.plan,
     planStatus: user.planStatus,
-    trialEndsAt: user.trialEndsAt ? user.trialEndsAt.toISOString() : null,
+    trialEndsAt: user.trialEndsAt ? new Date(user.trialEndsAt).toISOString() : null,
   }
 }
 
@@ -177,7 +228,7 @@ export async function upsertOAuthUser(input: {
 
   if (!isDatabaseConfigured()) {
     return {
-      id: `local_${crypto.randomUUID()}`,
+      id: localUserIdFromEmail(cleanEmail),
       email: cleanEmail,
       name: input.name || cleanEmail.split("@")[0],
       avatarUrl: input.avatarUrl || null,
@@ -219,7 +270,7 @@ export async function upsertOAuthUser(input: {
       country: updated.country,
       plan: updated.plan,
       planStatus: updated.planStatus,
-      trialEndsAt: updated.trialEndsAt ? updated.trialEndsAt.toISOString() : null,
+      trialEndsAt: updated.trialEndsAt ? new Date(updated.trialEndsAt).toISOString() : null,
     }
   }
 
@@ -256,12 +307,12 @@ export async function upsertOAuthUser(input: {
     country: inserted.country,
     plan: inserted.plan,
     planStatus: inserted.planStatus,
-    trialEndsAt: inserted.trialEndsAt ? inserted.trialEndsAt.toISOString() : null,
+    trialEndsAt: inserted.trialEndsAt ? new Date(inserted.trialEndsAt).toISOString() : null,
   }
 }
 
 export function isGoogleOAuthConfigured(): boolean {
-  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
+  return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim())
 }
 
 export function isAppleOAuthConfigured(): boolean {
@@ -317,4 +368,23 @@ export function getPublicOrigin(request: Request): string {
   }
   const url = new URL(request.url)
   return url.origin
+}
+
+/** Host the browser actually used — required for OAuth redirect_uri and cookies. */
+export function getRequestOrigin(request: Request): string {
+  const forwardedHost = request.headers.get("x-forwarded-host")
+  const forwardedProto = request.headers.get("x-forwarded-proto")
+  const host = forwardedHost || request.headers.get("host")
+  if (host) {
+    const hostname = host.split(":")[0].toLowerCase()
+    const proto =
+      forwardedProto ||
+      (hostname === "localhost" || hostname === "127.0.0.1" ? "http" : "https")
+    return `${proto}://${host}`.replace(/\/+$/, "")
+  }
+  const url = new URL(request.url)
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+    return url.origin
+  }
+  return getPublicOrigin(request)
 }

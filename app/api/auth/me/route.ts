@@ -12,13 +12,30 @@ import { resolvePlanEntitlements } from "@/lib/plans"
 export const runtime = "nodejs"
 
 export async function GET() {
-  const user = await getSessionUser()
   const providers = {
     google: isGoogleOAuthConfigured(),
     apple: isAppleOAuthConfigured(),
   }
 
-  if (!user) {
+  try {
+    const user = await getSessionUser()
+    if (!user) {
+      return NextResponse.json({
+        authenticated: false,
+        user: null,
+        entitlements: resolvePlanEntitlements({ plan: "starter", planStatus: "trialing" }),
+        providers,
+      })
+    }
+
+    return NextResponse.json({
+      authenticated: true,
+      user,
+      entitlements: resolvePlanEntitlements(user),
+      providers,
+    })
+  } catch (err) {
+    console.error("[auth:me:GET]", err)
     return NextResponse.json({
       authenticated: false,
       user: null,
@@ -26,13 +43,6 @@ export async function GET() {
       providers,
     })
   }
-
-  return NextResponse.json({
-    authenticated: true,
-    user,
-    entitlements: resolvePlanEntitlements(user),
-    providers,
-  })
 }
 
 export async function PATCH(request: Request) {
@@ -70,7 +80,7 @@ export async function PATCH(request: Request) {
         country: updated.country,
         plan: updated.plan,
         planStatus: updated.planStatus,
-        trialEndsAt: updated.trialEndsAt ? updated.trialEndsAt.toISOString() : null,
+        trialEndsAt: updated.trialEndsAt ? new Date(updated.trialEndsAt).toISOString() : null,
       }
       return NextResponse.json({
         ok: true,

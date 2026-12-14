@@ -1,7 +1,11 @@
-import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
-import { setSessionCookie, verifyPassword } from "@/lib/auth"
+import {
+  attachSessionCookie,
+  getRequestOrigin,
+  localUserIdFromEmail,
+  verifyPassword,
+} from "@/lib/auth"
 import { getDb, isDatabaseConfigured } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { resolvePlanEntitlements } from "@/lib/plans"
@@ -10,6 +14,7 @@ export const runtime = "nodejs"
 
 export async function POST(request: Request) {
   try {
+    const origin = getRequestOrigin(request)
     const body = (await request.json()) as { email?: string; password?: string }
     const email = (body.email || "").trim().toLowerCase()
     const password = body.password || ""
@@ -19,8 +24,7 @@ export async function POST(request: Request) {
     }
 
     if (!isDatabaseConfigured()) {
-      const uid = `local_${crypto.randomUUID()}`
-      await setSessionCookie(uid, email)
+      const uid = localUserIdFromEmail(email)
       const user = {
         id: uid,
         email,
@@ -33,11 +37,13 @@ export async function POST(request: Request) {
         planStatus: "trialing",
         trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
       }
-      return NextResponse.json({
+      const response = NextResponse.json({
         ok: true,
         user,
         entitlements: resolvePlanEntitlements(user),
       })
+      attachSessionCookie(response, uid, email, origin)
+      return response
     }
 
     const db = getDb()
@@ -45,8 +51,6 @@ export async function POST(request: Request) {
     if (!found || !found.passwordHash || !verifyPassword(password, found.passwordHash)) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 })
     }
-
-    await setSessionCookie(found.id, found.email)
 
     const user = {
       id: found.id,
@@ -61,12 +65,15 @@ export async function POST(request: Request) {
       trialEndsAt: found.trialEndsAt ? found.trialEndsAt.toISOString() : null,
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       user,
       entitlements: resolvePlanEntitlements(user),
     })
-  } catch {
+    attachSessionCookie(response, found.id, found.email, origin)
+    return response
+  } catch (err) {
+    console.error("[auth:login]", err)
     return NextResponse.json(
       { error: "Unable to sign in right now. Please try again." },
       { status: 500 },

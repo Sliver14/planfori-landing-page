@@ -1,14 +1,14 @@
 import crypto from "node:crypto"
-import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
-import { getCookieDomain, getPublicOrigin, isAppleOAuthConfigured } from "@/lib/auth"
+import { attachOauthStateCookie, getRequestOrigin, isAppleOAuthConfigured } from "@/lib/auth"
+import { normalizePlanKey } from "@/lib/plans"
 
 export const runtime = "nodejs"
 
 export async function GET(request: Request) {
-  const origin = getPublicOrigin(request)
+  const origin = getRequestOrigin(request)
   const { searchParams } = new URL(request.url)
-  const plan = searchParams.get("plan") || "starter"
+  const plan = normalizePlanKey(searchParams.get("plan") || "starter")
   const role = searchParams.get("role") === "vendor" ? "vendor" : "ind"
   const authPath = role === "vendor" ? "/vendor/auth" : "/auth"
 
@@ -21,17 +21,6 @@ export async function GET(request: Request) {
   }
 
   const state = crypto.randomBytes(24).toString("hex")
-  const jar = await cookies()
-  const domain = getCookieDomain(origin)
-  jar.set("pf_oauth_state", JSON.stringify({ state, plan, role }), {
-    httpOnly: true,
-    sameSite: "none",
-    secure: true,
-    path: "/",
-    maxAge: 600,
-    ...(domain ? { domain } : {}),
-  })
-
   const redirectUri = `${origin}/api/auth/oauth/apple/callback`
   const params = new URLSearchParams({
     client_id: process.env.APPLE_CLIENT_ID!,
@@ -42,5 +31,10 @@ export async function GET(request: Request) {
     state,
   })
 
-  return NextResponse.redirect(`https://appleid.apple.com/auth/authorize?${params.toString()}`)
+  const response = NextResponse.redirect(`https://appleid.apple.com/auth/authorize?${params.toString()}`)
+  attachOauthStateCookie(response, JSON.stringify({ state, plan, role }), origin, {
+    sameSite: "none",
+    secure: true,
+  })
+  return response
 }

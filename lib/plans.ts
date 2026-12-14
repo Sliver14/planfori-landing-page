@@ -132,6 +132,7 @@ export const PLANS: Record<PlanKey, PlanDefinition> = {
 export function normalizePlanKey(raw?: string | null, accountType?: string | null): PlanKey {
   if (accountType === "vendor") return "vendor_free"
   const k = (raw || "").toLowerCase().trim()
+  if (k === "started") return "starter"
   if (k === "premium" || k === "concierge" || k === "planners" || k === "starter") {
     return k
   }
