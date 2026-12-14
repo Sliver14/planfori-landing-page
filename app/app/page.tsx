@@ -23,12 +23,12 @@ export const metadata: Metadata = {
 export default async function AppRoutePage({
   searchParams,
 }: {
-  searchParams: Promise<{ demo?: string; plan?: string }>
+  searchParams: Promise<{ plan?: string }>
 }) {
   const params = await searchParams
   const user = await getSessionUser()
 
-  if (!user && params.demo !== "1") {
+  if (!user) {
     const qs = params.plan ? `?plan=${encodeURIComponent(params.plan)}` : ""
     redirect(`/auth${qs}`)
   }

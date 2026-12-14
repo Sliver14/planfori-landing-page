@@ -150,6 +150,7 @@ export async function upsertOAuthUser(input: {
   provider: "google" | "apple"
   providerAccountId: string
   requestedPlan?: string | null
+  accountType?: string | null
 }): Promise<AuthUserRecord> {
   const cleanEmail = input.email.toLowerCase().trim()
   const trialEnds = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
@@ -202,7 +203,8 @@ export async function upsertOAuthUser(input: {
     }
   }
 
-  const plan: PlanKey = normalizePlanKey(input.requestedPlan)
+  const accountType = input.accountType === "vendor" ? "vendor" : "ind"
+  const plan: PlanKey = normalizePlanKey(input.requestedPlan, accountType)
   const [inserted] = await db
     .insert(users)
     .values({
@@ -211,8 +213,9 @@ export async function upsertOAuthUser(input: {
       avatarUrl: input.avatarUrl || null,
       authProvider: input.provider,
       providerAccountId: input.providerAccountId,
+      accountType,
       plan,
-      planStatus: "trialing",
+      planStatus: accountType === "vendor" ? "active" : "trialing",
       trialEndsAt: trialEnds,
     })
     .returning()

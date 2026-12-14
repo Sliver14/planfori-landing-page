@@ -9,10 +9,12 @@ export async function GET(request: Request) {
   const origin = getPublicOrigin(request)
   const { searchParams } = new URL(request.url)
   const plan = searchParams.get("plan") || "starter"
+  const role = searchParams.get("role") === "vendor" ? "vendor" : "ind"
+  const authPath = role === "vendor" ? "/vendor/auth" : "/auth"
 
   if (!isAppleOAuthConfigured()) {
     return NextResponse.redirect(
-      `${origin}/auth?auth_notice=${encodeURIComponent(
+      `${origin}${authPath}?auth_notice=${encodeURIComponent(
         "Apple sign-in is temporarily unavailable. Please use email or another sign-in option."
       )}`
     )
@@ -20,7 +22,7 @@ export async function GET(request: Request) {
 
   const state = crypto.randomBytes(24).toString("hex")
   const jar = await cookies()
-  jar.set("pf_oauth_state", JSON.stringify({ state, plan }), {
+  jar.set("pf_oauth_state", JSON.stringify({ state, plan, role }), {
     httpOnly: true,
     sameSite: "none",
     secure: true,

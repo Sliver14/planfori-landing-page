@@ -708,7 +708,7 @@ export default function LandingPage() {
                   <li>Direct enquiry &amp; quote tools</li>
                   <li>Optional promoted listings</li>
                 </ul>
-                <Link className="lp-btn lp-btn-black" href="/auth?plan=vendor">
+                <Link className="lp-btn lp-btn-black" href="/vendor/auth">
                   Get started free
                 </Link>
               </div>

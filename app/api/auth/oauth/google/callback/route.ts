@@ -34,17 +34,24 @@ export async function GET(request: Request) {
 
   let expectedState = ""
   let requestedPlan = "starter"
+  let requestedRole: "vendor" | "ind" = "ind"
   try {
-    const parsed = JSON.parse(rawState || "{}") as { state?: string; plan?: string }
+    const parsed = JSON.parse(rawState || "{}") as {
+      state?: string
+      plan?: string
+      role?: string
+    }
     expectedState = parsed.state || ""
     requestedPlan = parsed.plan || "starter"
+    if (parsed.role === "vendor") requestedRole = "vendor"
   } catch {
     expectedState = ""
   }
+  const authPath = requestedRole === "vendor" ? "/vendor/auth" : "/auth"
 
   if (!expectedState || expectedState !== state) {
     return NextResponse.redirect(
-      `${origin}/auth?auth_error=${encodeURIComponent("Unable to verify sign-in request. Please try again.")}`
+      `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to verify sign-in request. Please try again.")}`
     )
   }
 
@@ -88,13 +95,14 @@ export async function GET(request: Request) {
       provider: "google",
       providerAccountId: profile.sub,
       requestedPlan,
+      accountType: requestedRole,
     })
 
     await setSessionCookie(user.id, user.email)
     return NextResponse.redirect(`${origin}/app?auth=google`)
   } catch {
     return NextResponse.redirect(
-      `${origin}/auth?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
+      `${origin}${authPath}?auth_error=${encodeURIComponent("Unable to complete Google sign-in. Please try again.")}`
     )
   }
 }

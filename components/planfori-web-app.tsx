@@ -61,6 +61,7 @@ import {
   IntertwinedHeartsCrest,
   WaxSealEnvelope,
 } from "./wedding-stationery"
+import { COUNTRIES, getCurrencyForCountry, normalizeCountryName } from "@/lib/countries"
 import { uploadImageWithR2Fallback, uploadMediaWithR2Fallback } from "@/lib/storage/client-upload"
 import {
   canAccessFeature,
@@ -81,7 +82,7 @@ import {
 } from "@/lib/website-config"
 
 type AccountType = "ind" | "pro" | "vendor"
-type CountryCode = "NG" | "GH"
+type CountryCode = string
 type Screen = "welcome" | "signup" | "type" | "country" | "main" | "wiz" | "ws"
 type MainNav = "home" | "clients" | "events" | "vendors" | "alerts" | "me"
 type WsTab = "overview" | "budget" | "tasks" | "vendors" | "bookings" | "guests" | "website"
@@ -828,15 +829,18 @@ function EventIcon({ cat, size = 18 }: { cat: string; size?: number }) {
 }
 
 function CountryBadge({ code }: { code: CountryCode }) {
+  const info = getCurrencyForCountry(code)
   return (
     <span
       className={`inline-flex items-center justify-center w-9 h-6 rounded-md text-[10px] font-extrabold tracking-wider border ${
-        code === "NG"
+        info.badge === "NG"
           ? "bg-[#E6F6EE] text-[#006B3F] border-[#B7E4CC]"
-          : "bg-[#FFF5D6] text-[#8A5A00] border-[#F6DF96]"
+          : info.badge === "GH"
+            ? "bg-[#FFF5D6] text-[#8A5A00] border-[#F6DF96]"
+            : "bg-[#fdf4e8] text-[#161616] border-[#161616]/20"
       }`}
     >
-      {code}
+      {info.badge}
     </span>
   )
 }
@@ -844,10 +848,18 @@ function CountryBadge({ code }: { code: CountryCode }) {
 export default function PlanforiWebApp({
   mode = "workspace",
 }: {
-  mode?: "auth" | "workspace"
+  mode?: "auth" | "vendor-auth" | "workspace"
 }) {
+  const isAuthRoute = mode === "auth" || mode === "vendor-auth"
+  const isVendorAuth = mode === "vendor-auth"
   const [state, setState] = useState<AppState>(() =>
-    mode === "auth" ? { ...initialEmptyState, screen: "signup" } : initialEmptyState
+    isAuthRoute
+      ? {
+          ...initialEmptyState,
+          screen: "signup",
+          ...(isVendorAuth ? { type: "vendor", plan: "vendor_free" } : {}),
+        }
+      : initialEmptyState
   )
   const [hydrated, setHydrated] = useState(false)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
@@ -943,8 +955,6 @@ export default function PlanforiWebApp({
     const queryErr = params.get("auth_error")
     const queryAuth = params.get("auth")
 
-    const isDemoParam = params.get("demo") === "1"
-
     if (queryNotice) setAuthNotice(queryNotice)
     if (queryErr) setAuthErr(queryErr)
 
@@ -952,35 +962,32 @@ export default function PlanforiWebApp({
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
         const parsed = JSON.parse(saved) as AppState
-        if (mode === "workspace" && isDemoParam && (!parsed.events || parsed.events.length === 0)) {
-          setState(buildDemoState())
-        } else {
-          setState((prev) => ({
-            ...prev,
-            ...parsed,
-            ...(queryPlan && !parsed.authenticated ? { plan: queryPlan } : {}),
-            screen:
-              mode === "auth"
-                ? parsed.screen === "type" || parsed.screen === "country"
-                  ? parsed.screen
-                  : "signup"
-                : parsed.screen === "welcome" || parsed.screen === "signup"
-                  ? "main"
-                  : parsed.screen,
-          }))
-        }
-      } else if (mode === "workspace" && isDemoParam) {
-        setState(buildDemoState())
+        setState((prev) => ({
+          ...prev,
+          ...parsed,
+          ...(isVendorAuth ? { type: "vendor", plan: "vendor_free" } : {}),
+          ...(queryPlan && !parsed.authenticated && !isVendorAuth ? { plan: queryPlan } : {}),
+          screen: isAuthRoute
+            ? parsed.screen === "type" || parsed.screen === "country"
+              ? isVendorAuth && parsed.screen === "type"
+                ? "signup"
+                : parsed.screen
+              : "signup"
+            : parsed.screen === "welcome" || parsed.screen === "signup"
+              ? "main"
+              : parsed.screen,
+        }))
       } else {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""
         const lang = (navigator.language || "").toLowerCase()
-        const detectedCountry: CountryCode =
-          tz.includes("Accra") || lang.includes("-gh") ? "GH" : "NG"
+        const detectedCountry =
+          tz.includes("Accra") || lang.includes("-gh") ? "Ghana" : "Nigeria"
         setState((p) => ({
           ...p,
           country: detectedCountry,
-          screen: mode === "auth" ? "signup" : "main",
-          ...(queryPlan ? { plan: queryPlan } : {}),
+          screen: isAuthRoute ? "signup" : "main",
+          ...(isVendorAuth ? { type: "vendor", plan: "vendor_free" } : {}),
+          ...(queryPlan && !isVendorAuth ? { plan: queryPlan } : {}),
         }))
       }
     } catch {
@@ -1073,9 +1080,10 @@ export default function PlanforiWebApp({
     }
   }, [state, hydrated])
 
-  const currencySymbol = state.country === "GH" ? "GH₵" : "₦"
+  const countryInfo = getCurrencyForCountry(state.country)
+  const currencySymbol = countryInfo.symbol
   const money = (n: number) => `${currencySymbol}${Math.round(n).toLocaleString()}`
-  const vp = (base: number) => Math.round(base * (state.country === "GH" ? 0.012 : 1))
+  const vp = (base: number) => Math.round(base * countryInfo.rate)
 
   const currentEvent = useMemo(
     () => state.events.find((e) => e.id === state.cur) ?? null,
@@ -1388,7 +1396,7 @@ export default function PlanforiWebApp({
       <header className="pf-topbar">
         <div className="pf-topbar-inner">
           <div className="flex items-center gap-3">
-            {mode === "auth" ? (
+            {isAuthRoute ? (
               <Link
                 href="/"
                 className="lp-logo hover:opacity-90 transition-opacity"
@@ -1409,7 +1417,7 @@ export default function PlanforiWebApp({
               </button>
             )}
             <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-[#ffadd9]">
-              {mode === "auth" ? "Account" : "Workspace"}
+              {isVendorAuth ? "Vendor Auth" : isAuthRoute ? "Account" : "Workspace"}
             </span>
           </div>
 
@@ -1442,31 +1450,10 @@ export default function PlanforiWebApp({
                   </span>
                 </button>
                 <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#fdf4e8] text-xs font-semibold">
-                  {state.country === "GH" ? "Ghana · GHS" : "Nigeria · NGN"}
+                  {countryInfo.country} · {countryInfo.currency}
                 </span>
               </>
             ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                const demo = buildDemoState()
-                try {
-                  localStorage.setItem(STORAGE_KEY, JSON.stringify(demo))
-                } catch {
-                  // Ignore
-                }
-                if (mode === "auth") {
-                  window.location.href = "/app?demo=1"
-                  return
-                }
-                setState(demo)
-                triggerToast("Demo workspace loaded")
-              }}
-              className="text-xs font-bold px-3.5 py-1.5 rounded-full border border-white/25 bg-transparent text-white hover:border-[#ffadd9] hover:text-[#ffadd9] transition cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <RotateCcw size={13} />
-              <span className="hidden sm:inline">Load Demo</span>
-            </button>
           </div>
         </div>
       </header>
@@ -1495,7 +1482,7 @@ export default function PlanforiWebApp({
                 </span>
               ))}
             </div>
-            <div className="flex flex-col sm:flex-row gap-3 w-full max-w-md mx-auto">
+            <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs mx-auto">
               <button
                 type="button"
                 className="pf-btn pf-btn-primary pf-cta-float flex-1"
@@ -1503,43 +1490,36 @@ export default function PlanforiWebApp({
               >
                 Get Started <ArrowRight size={16} />
               </button>
-              <button
-                type="button"
-                className="pf-btn pf-btn-outline flex-1"
-                onClick={() => {
-                  setState(buildDemoState())
-                  triggerToast("Demo workspace loaded")
-                }}
-              >
-                Try Demo Account
-              </button>
             </div>
           </div>
         ) : null}
 
         {state.screen === "signup" ? (
           <div className="pf-center-card pf-fade-in text-left max-w-md mx-auto">
-            <button
-              type="button"
-              onClick={() => setState((p) => ({ ...p, screen: "welcome" }))}
-              className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-4 inline-flex items-center gap-1 cursor-pointer"
-            >
-              <ArrowLeft size={14} /> Back
-            </button>
             <div className="flex items-center justify-between gap-2 mb-1">
               <h2 className="text-2xl font-extrabold text-[#161616]">
-                {authMode === "signup" ? "Create your account" : "Welcome back"}
+                {isVendorAuth
+                  ? authMode === "signup"
+                    ? "Vendor Portal Sign Up"
+                    : "Vendor Sign In"
+                  : authMode === "signup"
+                    ? "Create your account"
+                    : "Welcome back"}
               </h2>
-              {state.plan && state.plan !== "starter" ? (
+              {isVendorAuth ? (
+                <span className="pf-chip pf-chip-pink">Vendors · Free</span>
+              ) : state.plan && state.plan !== "starter" ? (
                 <span className="pf-chip pf-chip-pink">
                   {PLANS[state.plan]?.name || "Starter"} · 14d Trial
                 </span>
               ) : null}
             </div>
             <p className="text-xs text-[#475467] mb-4">
-              {authMode === "signup"
-                ? "Start your 14-day free trial with Google, Apple, or email."
-                : "Sign in to access your saved events, budgets, and websites."}
+              {isVendorAuth
+                ? "Showcase your portfolio photos & videos, list souvenirs, and receive client ratings."
+                : authMode === "signup"
+                  ? "Start your 14-day free trial with Google, Apple, or email."
+                  : "Sign in to access your saved events, budgets, and websites."}
             </p>
 
             {/* Sign Up / Sign In Switcher */}
@@ -1572,7 +1552,9 @@ export default function PlanforiWebApp({
             {/* Social OAuth Providers */}
             <div className="grid grid-cols-2 gap-2.5 mb-4">
               <a
-                href={`/api/auth/oauth/google?plan=${encodeURIComponent(state.plan || "starter")}`}
+                href={`/api/auth/oauth/google?plan=${encodeURIComponent(
+                  isVendorAuth ? "vendor_free" : state.plan || "starter"
+                )}${isVendorAuth ? "&role=vendor" : ""}`}
                 className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border-2 border-[#161616] text-xs font-extrabold text-[#161616] hover:bg-[#fdf4e8] transition-colors"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -1597,7 +1579,9 @@ export default function PlanforiWebApp({
               </a>
 
               <a
-                href={`/api/auth/oauth/apple?plan=${encodeURIComponent(state.plan || "starter")}`}
+                href={`/api/auth/oauth/apple?plan=${encodeURIComponent(
+                  isVendorAuth ? "vendor_free" : state.plan || "starter"
+                )}${isVendorAuth ? "&role=vendor" : ""}`}
                 className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#161616] border-2 border-[#161616] text-xs font-extrabold text-white hover:opacity-90 transition-opacity"
               >
                 <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
@@ -1669,7 +1653,8 @@ export default function PlanforiWebApp({
                       email: emailInput.trim(),
                       password: pwInput,
                       name: nameInput.trim() || undefined,
-                      plan: state.plan || "starter",
+                      accountType: isVendorAuth ? "vendor" : undefined,
+                      plan: isVendorAuth ? "vendor_free" : state.plan || "starter",
                       country: state.country,
                     }),
                   })
@@ -1718,16 +1703,25 @@ export default function PlanforiWebApp({
                     authenticated: true,
                     authProvider: "email",
                     email: data.user!.email,
-                    plan: (data.user!.plan as PlanKey) || p.plan || "starter",
-                    planStatus: (data.user!.planStatus as PlanStatus) || "trialing",
+                    type: isVendorAuth ? "vendor" : p.type,
+                    plan: isVendorAuth
+                      ? "vendor_free"
+                      : (data.user!.plan as PlanKey) || p.plan || "starter",
+                    planStatus: isVendorAuth
+                      ? "active"
+                      : (data.user!.planStatus as PlanStatus) || "trialing",
                     trialEndsAt: data.user!.trialEndsAt ?? null,
                     profile: {
                       ...(p.profile ?? {}),
                       name: data.user!.name || p.profile?.name,
                     },
-                    screen: "type",
+                    screen: isVendorAuth ? "country" : "type",
                   }))
-                  triggerToast("Account created — 14-day trial active!")
+                  triggerToast(
+                    isVendorAuth
+                      ? "Vendor account created!"
+                      : "Account created — 14-day trial active!"
+                  )
                 } catch {
                   setAuthErr("Network error. Please try again.")
                 } finally {
@@ -1738,10 +1732,30 @@ export default function PlanforiWebApp({
               {authBusy
                 ? "Please wait..."
                 : authMode === "signup"
-                  ? "Create Account & Start Free Trial"
+                  ? isVendorAuth
+                    ? "Create Free Vendor Account"
+                    : "Create Account & Start Free Trial"
                   : "Sign In"}{" "}
               <ArrowRight size={16} />
             </button>
+
+            <div className="mt-4 pt-3 border-t border-[#E4E7EC] text-center">
+              {isVendorAuth ? (
+                <Link
+                  href="/auth"
+                  className="text-xs font-bold text-[#b8357c] hover:underline"
+                >
+                  Planning an event? Switch to Individual / Pro Planner Sign In &rarr;
+                </Link>
+              ) : (
+                <Link
+                  href="/vendor/auth"
+                  className="text-xs font-bold text-[#b8357c] hover:underline"
+                >
+                  Are you an event vendor? Sign in on Vendor Portal &rarr;
+                </Link>
+              )}
+            </div>
           </div>
         ) : null}
 
@@ -1755,13 +1769,12 @@ export default function PlanforiWebApp({
               <ArrowLeft size={14} /> Back
             </button>
             <h2 className="text-2xl font-extrabold text-[#161616] mb-1">How will you use Planfori?</h2>
-            <p className="text-xs text-[#475467] mb-5">Choose the workspace tailored to your workflow.</p>
-            <div className="grid sm:grid-cols-3 gap-3 mb-5">
+            <p className="text-xs text-[#475467] mb-5">Choose the planner workspace tailored to your workflow.</p>
+            <div className="grid sm:grid-cols-2 gap-3 mb-5">
               {(
                 [
                   ["ind", User, "Individual", "Plan your own weddings, birthdays & family events"],
                   ["pro", Briefcase, "Pro Planner", "Manage multiple clients, teams & events"],
-                  ["vendor", Star, "Event Vendor", "Showcase photos & videos, sell souvenirs & get rated"],
                 ] as const
               ).map(([key, Icon, title, desc]) => (
                 <button
@@ -1793,7 +1806,9 @@ export default function PlanforiWebApp({
           <div className="pf-center-card pf-fade-in text-left max-w-lg mx-auto">
             <button
               type="button"
-              onClick={() => setState((p) => ({ ...p, screen: "type" }))}
+              onClick={() =>
+                setState((p) => ({ ...p, screen: isVendorAuth ? "signup" : "type" }))
+              }
               className="text-xs font-semibold text-[#475467] hover:text-[#161616] mb-5 inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft size={14} /> Back
@@ -1802,29 +1817,43 @@ export default function PlanforiWebApp({
             <p className="text-xs text-[#475467] mb-5">
               We pre-selected{" "}
               <b className="text-[#161616]">
-                {state.country === "GH" ? "Ghana (GH₵)" : "Nigeria (₦)"}
+                {countryInfo.country} ({countryInfo.currency} · {countryInfo.symbol.trim()})
               </b>{" "}
-              based on your device. Confirm or switch anytime.
+              based on your device. Choose any country below.
             </p>
-            <div className="grid sm:grid-cols-2 gap-3 mb-5">
-              {(
-                [
-                  ["NG", "Nigeria", "Currency: Nigerian Naira (₦)"],
-                  ["GH", "Ghana", "Currency: Ghanaian Cedi (GH₵)"],
-                ] as const
-              ).map(([code, name, cur]) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setState((p) => ({ ...p, country: code }))}
-                  className={`pf-select-card text-left ${state.country === code ? "pf-selected" : ""}`}
+
+            <div className="space-y-4 mb-5">
+              <div>
+                <label className="pf-label">Country / Region</label>
+                <select
+                  className="pf-input mb-0"
+                  value={normalizeCountryName(state.country)}
+                  onChange={(e) => setState((p) => ({ ...p, country: e.target.value }))}
                 >
-                  <CountryBadge code={code} />
-                  <strong className="text-[#161616] text-base mt-3 block">{name}</strong>
-                  <span className="text-xs text-[#475467] mt-1 block">{cur}</span>
-                </button>
-              ))}
+                  {COUNTRIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#fdf4e8] border border-[#161616]/20 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <CountryBadge code={state.country} />
+                  <div>
+                    <div className="text-sm font-extrabold text-[#161616]">
+                      {countryInfo.country}
+                    </div>
+                    <div className="text-xs text-[#475467]">
+                      Workspace currency: {countryInfo.currency} ({countryInfo.symbol.trim()})
+                    </div>
+                  </div>
+                </div>
+                <span className="pf-chip pf-chip-pink">{countryInfo.currency}</span>
+              </div>
             </div>
+
             <button
               type="button"
               className="pf-btn pf-btn-primary w-full"
@@ -1834,18 +1863,23 @@ export default function PlanforiWebApp({
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                      accountType: state.type || "ind",
+                      accountType: isVendorAuth ? "vendor" : state.type || "ind",
                       country: state.country,
                     }),
                   }).catch(() => {})
                 }
-                const nextState: AppState = { ...state, screen: "main", nav: "home" }
+                const nextState: AppState = {
+                  ...state,
+                  type: isVendorAuth ? "vendor" : state.type || "ind",
+                  screen: "main",
+                  nav: "home",
+                }
                 try {
                   localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState))
                 } catch {
                   // Ignore
                 }
-                if (mode === "auth") {
+                if (isAuthRoute) {
                   window.location.href = "/app"
                   return
                 }
@@ -2869,7 +2903,7 @@ export default function PlanforiWebApp({
                         <div className="flex items-center gap-2">
                           <CountryBadge code={state.country} />
                           <span className="text-xs font-bold text-[#ffadd9]">
-                            {state.country === "NG" ? "Nigeria (₦)" : "Ghana (GH₵)"}
+                            {countryInfo.country} ({countryInfo.symbol.trim()})
                           </span>
                         </div>
                       </div>
@@ -3095,13 +3129,15 @@ export default function PlanforiWebApp({
                                 type="button"
                                 className="pf-btn pf-btn-danger"
                                 onClick={() => {
+                                  const targetAuth =
+                                    state.type === "vendor" ? "/vendor/auth" : "/auth"
                                   fetch("/api/auth/logout", { method: "POST" }).finally(() => {
                                     localStorage.removeItem(STORAGE_KEY)
-                                    window.location.href = "/auth"
+                                    window.location.href = targetAuth
                                   })
                                 }}
                               >
-                                <LogOut size={15} /> Sign Out &amp; Reset
+                                <LogOut size={15} /> Sign Out
                               </button>
                             </div>
                           </div>

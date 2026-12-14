@@ -196,3 +196,45 @@ export const COUNTRIES = [
   "Zambia",
   "Zimbabwe",
 ] as const
+
+export interface CountryCurrencyInfo {
+  country: string
+  badge: string
+  currency: string
+  symbol: string
+  rate: number
+}
+
+const EURO_COUNTRIES = new Set([
+  "Austria", "Belgium", "Croatia", "Cyprus", "Estonia", "Finland", "France",
+  "Germany", "Greece", "Ireland", "Italy", "Latvia", "Lithuania", "Luxembourg",
+  "Malta", "Netherlands", "Portugal", "Slovakia", "Slovenia", "Spain",
+])
+
+export function normalizeCountryName(countryOrCode?: string | null): string {
+  const raw = (countryOrCode || "").trim()
+  if (!raw || raw.toUpperCase() === "NG") return "Nigeria"
+  if (raw.toUpperCase() === "GH") return "Ghana"
+  return raw
+}
+
+export function getCurrencyForCountry(countryOrCode?: string | null): CountryCurrencyInfo {
+  const country = normalizeCountryName(countryOrCode)
+  if (country === "Nigeria") return { country, badge: "NG", currency: "NGN", symbol: "₦", rate: 1 }
+  if (country === "Ghana") return { country, badge: "GH", currency: "GHS", symbol: "GH₵", rate: 0.012 }
+  if (country === "United Kingdom") return { country, badge: "UK", currency: "GBP", symbol: "£", rate: 0.0005 }
+  if (country === "Canada") return { country, badge: "CA", currency: "CAD", symbol: "CA$", rate: 0.0009 }
+  if (country === "Australia") return { country, badge: "AU", currency: "AUD", symbol: "A$", rate: 0.001 }
+  if (country === "South Africa") return { country, badge: "ZA", currency: "ZAR", symbol: "R", rate: 0.012 }
+  if (country === "Kenya") return { country, badge: "KE", currency: "KES", symbol: "KSh ", rate: 0.085 }
+  if (country === "India") return { country, badge: "IN", currency: "INR", symbol: "₹", rate: 0.055 }
+  if (country === "United Arab Emirates") return { country, badge: "AE", currency: "AED", symbol: "AED ", rate: 0.0024 }
+  if (EURO_COUNTRIES.has(country)) return { country, badge: "EU", currency: "EUR", symbol: "€", rate: 0.0006 }
+
+  const badge = country
+    .replace(/[^A-Za-z]/g, "")
+    .slice(0, 2)
+    .toUpperCase() || "US"
+  return { country, badge, currency: "USD", symbol: "$", rate: 0.00065 }
+}
+
