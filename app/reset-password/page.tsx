@@ -2,12 +2,14 @@
 
 import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
-import { ArrowLeft, ArrowRight, CheckCircle2, Lock } from "lucide-react"
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Lock } from "lucide-react"
 
 function ResetPasswordForm() {
   const [token, setToken] = useState("")
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
+  const [showPw, setShowPw] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState("")
   const [done, setDone] = useState(false)
@@ -97,23 +99,45 @@ function ResetPasswordForm() {
             <form onSubmit={submit} className="space-y-3">
               <div>
                 <label className="pf-label">New Password</label>
-                <input
-                  type="password"
-                  className="pf-input mb-0"
-                  placeholder="At least 6 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <div className="relative">
+                  <input
+                    type={showPw ? "text" : "password"}
+                    className="pf-input mb-0"
+                    style={{ paddingRight: "42px" }}
+                    placeholder="At least 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] hover:text-[#161616] cursor-pointer p-1"
+                    aria-label={showPw ? "Hide password" : "Show password"}
+                  >
+                    {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="pf-label">Confirm Password</label>
-                <input
-                  type="password"
-                  className="pf-input mb-0"
-                  placeholder="Repeat new password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                />
+                <div className="relative">
+                  <input
+                    type={showConfirm ? "text" : "password"}
+                    className="pf-input mb-0"
+                    style={{ paddingRight: "42px" }}
+                    placeholder="Repeat new password"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] hover:text-[#161616] cursor-pointer p-1"
+                    aria-label={showConfirm ? "Hide password" : "Show password"}
+                  >
+                    {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
               {err ? <p className="text-xs font-semibold text-[#D92D20]">{err}</p> : null}
               <button

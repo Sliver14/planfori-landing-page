@@ -272,9 +272,9 @@ export default function LandingPage() {
             <a href="#contact" onClick={() => setMenuOpen(false)}>
               Contact
             </a>
-            <Link className="lp-btn" href="/auth" onClick={() => setMenuOpen(false)}>
+            <a className="lp-btn" href="#packages" onClick={() => setMenuOpen(false)}>
               Get started
-            </Link>
+            </a>
           </div>
         </nav>
       </header>
@@ -355,9 +355,9 @@ export default function LandingPage() {
               </div>
 
               <div className="lp-hero-cta">
-                <Link className="lp-btn pf-cta-float" href="/auth">
+                <a className="lp-btn pf-cta-float" href="#packages">
                   Get started free
-                </Link>
+                </a>
                 <a className="lp-btn lp-btn-black" href="#packages">
                   See plans
                 </a>
@@ -900,9 +900,9 @@ export default function LandingPage() {
               </button>
               <p className="lp-small" style={{ marginTop: 10 }}>
                 Prefer to plan it yourself?{" "}
-                <Link href="/auth" style={{ fontWeight: 800, textDecoration: "underline" }}>
+                <a href="#packages" style={{ fontWeight: 800, textDecoration: "underline" }}>
                   Get started free
-                </Link>{" "}
+                </a>{" "}
                 with a 14-day trial.
               </p>
               {formMessage ? (
@@ -920,13 +920,13 @@ export default function LandingPage() {
           }`}
         aria-label="Quick actions"
       >
-        <Link
+        <a
           className="lp-btn"
-          href="/auth"
+          href="#packages"
           style={{ padding: "10px 18px", fontSize: 13 }}
         >
           Get Started Free
-        </Link>
+        </a>
         <a
           className="lp-btn lp-btn-black"
           href="#contact"

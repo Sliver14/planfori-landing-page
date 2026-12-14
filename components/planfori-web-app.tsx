@@ -22,6 +22,8 @@ import {
   CreditCard,
   Crown,
   ExternalLink,
+  Eye,
+  EyeOff,
   Flower2,
   Gift,
   Globe,
@@ -242,6 +244,7 @@ interface AppState {
   country: CountryCode
   currencyOverride?: string
   dismissedAlertIds?: string[]
+  welcomeTourDone?: boolean
   email: string
   authenticated?: boolean
   authProvider?: string
@@ -821,11 +824,14 @@ export default function PlanforiWebApp({
   const [nameInput, setNameInput] = useState("")
   const [emailInput, setEmailInput] = useState("")
   const [pwInput, setPwInput] = useState("")
+  const [showPw, setShowPw] = useState(false)
   const [authErr, setAuthErr] = useState("")
   const [authBusy, setAuthBusy] = useState(false)
   const [authNotice, setAuthNotice] = useState<string | null>(null)
   const [forgotSent, setForgotSent] = useState(false)
   const [oauthProviders, setOauthProviders] = useState({ google: false, apple: false })
+  const [tourStep, setTourStep] = useState(0)
+  const [tourForceOpen, setTourForceOpen] = useState(false)
 
   // Plan & Upgrade modal
   const [upgradeModal, setUpgradeModal] = useState<null | {
@@ -1709,13 +1715,24 @@ export default function PlanforiWebApp({
                     </button>
                   ) : null}
                 </div>
-                <input
-                  className="pf-input mt-1"
-                  type="password"
-                  placeholder="At least 6 characters"
-                  value={pwInput}
-                  onChange={(e) => setPwInput(e.target.value)}
-                />
+                <div className="relative mt-1 mb-3">
+                  <input
+                    className="pf-input mb-0"
+                    style={{ paddingRight: "42px" }}
+                    type={showPw ? "text" : "password"}
+                    placeholder="At least 6 characters"
+                    value={pwInput}
+                    onChange={(e) => setPwInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] hover:text-[#161616] cursor-pointer p-1"
+                    aria-label={showPw ? "Hide password" : "Show password"}
+                  >
+                    {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </>
             ) : null}
             {authErr ? <p className="text-xs font-semibold text-[#D92D20] mb-2">{authErr}</p> : null}
@@ -2645,14 +2662,27 @@ export default function PlanforiWebApp({
                   </div>
 
                   {state.events.length === 0 ? (
-                    <div className="pf-card bg-[#fdf4e8] space-y-4 pf-fade-in">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="pf-chip pf-chip-pink mb-1">Welcome Guide</span>
-                          <h2 className="text-lg font-extrabold text-[#161616]">
-                            Get started in 4 quick steps
-                          </h2>
-                        </div>
+                    <div className="pf-card bg-[#fdf4e8] flex flex-wrap items-center justify-between gap-4 pf-fade-in">
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-1">Clean Workspace</span>
+                        <h2 className="text-lg font-extrabold text-[#161616]">
+                          Ready to plan your first event?
+                        </h2>
+                        <p className="text-xs text-[#475467] mt-0.5">
+                          Create an event to generate a tailored budget, checklist, website, and QR gallery.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTourStep(0)
+                            setTourForceOpen(true)
+                          }}
+                          className="pf-btn pf-btn-outline"
+                        >
+                          Guided Tour
+                        </button>
                         <button
                           type="button"
                           onClick={startWizard}
@@ -2660,63 +2690,6 @@ export default function PlanforiWebApp({
                         >
                           <Plus size={15} /> Create Your First Event
                         </button>
-                      </div>
-                      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        {[
-                          {
-                            step: "1",
-                            title: "Set Region & Currency",
-                            desc: `Currently set to ${countryInfo.country} (${countryInfo.currency}). Update anytime in Profile.`,
-                            action: () => setState((p) => ({ ...p, nav: "me" })),
-                            cta: "Open Profile",
-                          },
-                          {
-                            step: "2",
-                            title: "Create Your First Event",
-                            desc: "Pick Wedding, Birthday, Memorial, or any celebration to generate a tailored plan.",
-                            action: startWizard,
-                            cta: "New Event",
-                          },
-                          {
-                            step: "3",
-                            title: "Auto-Allocate Budget",
-                            desc: "Split your total budget across Venue, Catering, Decor & more with one click.",
-                            action: startWizard,
-                            cta: "Start Wizard",
-                          },
-                          {
-                            step: "4",
-                            title: "Publish Website & QR Gallery",
-                            desc: "Share your custom event link for RSVPs, gifts, and live guest photos.",
-                            action: () =>
-                              setUpgradeModal({ highlightPlan: "premium" }),
-                            cta: "View Plans",
-                          },
-                        ].map((item) => (
-                          <div
-                            key={item.step}
-                            className="p-4 rounded-2xl bg-white border border-[#161616]/20 flex flex-col justify-between gap-3"
-                          >
-                            <div>
-                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#161616] text-[#ffadd9] text-xs font-extrabold mb-2">
-                                {item.step}
-                              </span>
-                              <div className="text-sm font-extrabold text-[#161616]">
-                                {item.title}
-                              </div>
-                              <p className="text-xs text-[#475467] mt-1 leading-relaxed">
-                                {item.desc}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={item.action}
-                              className="text-xs font-extrabold text-[#b8357c] text-left hover:underline cursor-pointer"
-                            >
-                              {item.cta} &rarr;
-                            </button>
-                          </div>
-                        ))}
                       </div>
                     </div>
                   ) : null}
@@ -2930,9 +2903,13 @@ export default function PlanforiWebApp({
                     Shortlisting for: <b>{(currentEvent ?? state.events[0])?.name || "Create an event first"}</b>
                   </p>
                   <div className="relative mb-3 max-w-md">
-                    <Search size={16} className="absolute left-3.5 top-3.5 text-[#667085]" />
+                    <Search
+                      size={16}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085]"
+                    />
                     <input
-                      className="pf-input pl-10"
+                      className="pf-input mb-0"
+                      style={{ paddingLeft: "38px" }}
                       placeholder="Search vendors by name or city..."
                       value={vendorSearch}
                       onChange={(e) => setVendorSearch(e.target.value)}
@@ -6545,6 +6522,155 @@ export default function PlanforiWebApp({
                       ))}
                     </div>
                   ) : null}
+                </div>
+              </div>
+            </div>
+          )
+        })()
+      ) : null}
+
+      {/* Interactive Welcome Guide Overlay (one step at a time with Skip) */}
+      {(tourForceOpen ||
+        (hydrated &&
+          !isAuthRoute &&
+          state.screen === "main" &&
+          state.type !== "vendor" &&
+          state.events.length === 0 &&
+          !state.welcomeTourDone)) ? (
+        (() => {
+          const TOUR_STEPS = [
+            {
+              icon: Globe,
+              badge: "Step 1 of 4 · Region & Currency",
+              title: "Confirm your country & currency",
+              desc: `Your workspace is currently set to ${countryInfo.country} (${countryInfo.currency}). You can switch countries or override your display currency anytime in Profile.`,
+              actionLabel: "Open Profile Settings",
+              onAction: () => {
+                setTourForceOpen(false)
+                setState((p) => ({ ...p, welcomeTourDone: true, nav: "me" }))
+              },
+            },
+            {
+              icon: Calendar,
+              badge: "Step 2 of 4 · Create Event",
+              title: "Start with your first event",
+              desc: "Tap New Event to pick your occasion (Wedding, Birthday, Memorial, Graduation, or Custom), set your date and guest count, and unlock your event workspace.",
+              actionLabel: "Create First Event",
+              onAction: () => {
+                setTourForceOpen(false)
+                setState((p) => ({ ...p, welcomeTourDone: true }))
+                startWizard()
+              },
+            },
+            {
+              icon: Wallet,
+              badge: "Step 3 of 4 · Smart Budgets & Tasks",
+              title: "Auto-allocate budgets & checklists",
+              desc: "Planfori automatically splits your budget across Venue, Catering, Decor, Photography, and more—and builds a countdown checklist tailored to your event.",
+              actionLabel: "Try Budget Wizard",
+              onAction: () => {
+                setTourForceOpen(false)
+                setState((p) => ({ ...p, welcomeTourDone: true }))
+                startWizard()
+              },
+            },
+            {
+              icon: Sparkles,
+              badge: "Step 4 of 4 · Website, Gifts & QR Gallery",
+              title: "Share your custom website & QR gallery",
+              desc: "Customize your own wedding or event website, collect RSVPs and cash/wishlist gifts, and print a QR code so guests can upload photos live.",
+              actionLabel: "Explore Plans",
+              onAction: () => {
+                setTourForceOpen(false)
+                setState((p) => ({ ...p, welcomeTourDone: true }))
+                setUpgradeModal({ highlightPlan: "premium" })
+              },
+            },
+          ] as const
+          const current = TOUR_STEPS[Math.min(tourStep, TOUR_STEPS.length - 1)]
+          const StepIcon = current.icon
+          const isLast = tourStep >= TOUR_STEPS.length - 1
+          const closeTour = () => {
+            setTourForceOpen(false)
+            setTourStep(0)
+            setState((p) => ({ ...p, welcomeTourDone: true }))
+          }
+
+          return (
+            <div className="pf-modal-backdrop" role="dialog" aria-modal="true" aria-label="Welcome guide">
+              <div
+                className="pf-modal-card max-w-md space-y-5 pf-fade-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="pf-chip pf-chip-pink">{current.badge}</span>
+                  <button
+                    type="button"
+                    onClick={closeTour}
+                    className="text-xs font-bold text-[#667085] hover:text-[#161616] cursor-pointer"
+                  >
+                    Skip tour
+                  </button>
+                </div>
+
+                <div className="w-12 h-12 rounded-2xl bg-[#161616] text-[#ffadd9] flex items-center justify-center">
+                  <StepIcon size={22} />
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="text-xl font-extrabold text-[#161616]">{current.title}</h3>
+                  <p className="text-xs sm:text-sm text-[#475467] leading-relaxed">
+                    {current.desc}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={current.onAction}
+                  className="text-xs font-extrabold text-[#b8357c] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {current.actionLabel} <ArrowRight size={13} />
+                </button>
+
+                {/* Progress dots */}
+                <div className="flex items-center justify-center gap-1.5 pt-1">
+                  {TOUR_STEPS.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Go to step ${idx + 1}`}
+                      onClick={() => setTourStep(idx)}
+                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                        idx === tourStep
+                          ? "w-6 bg-[#e0559f]"
+                          : "w-2 bg-[#E4E7EC] hover:bg-[#CBD5E1]"
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E4E7EC]">
+                  <button
+                    type="button"
+                    disabled={tourStep === 0}
+                    onClick={() => setTourStep((s) => Math.max(0, s - 1))}
+                    className="pf-btn pf-btn-outline px-4 py-2 text-xs disabled:opacity-40"
+                  >
+                    <ArrowLeft size={14} /> Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isLast) {
+                        closeTour()
+                      } else {
+                        setTourStep((s) => s + 1)
+                      }
+                    }}
+                    className="pf-btn pf-btn-primary px-5 py-2 text-xs"
+                  >
+                    {isLast ? "Finish Tour" : "Next Step"} <ArrowRight size={14} />
+                  </button>
                 </div>
               </div>
             </div>
