@@ -36,6 +36,7 @@ import {
   Mail,
   Mic,
   Music,
+  Pencil,
   Plus,
   QrCode,
   Receipt,
@@ -930,8 +931,18 @@ export default function PlanforiWebApp({
 
   // Inline forms
   const [customCat, setCustomCat] = useState("")
+  const [editingBudgetCat, setEditingBudgetCat] = useState<null | {
+    originalCat: string
+    name: string
+    amount: string
+  }>(null)
   const [customTask, setCustomTask] = useState("")
   const [customTaskDue, setCustomTaskDue] = useState(isoDate(addDays(new Date(), 14)))
+  const [editingTask, setEditingTask] = useState<null | {
+    idx: number
+    title: string
+    due: string
+  }>(null)
   const [guestName, setGuestName] = useState("")
   const [guestEmail, setGuestEmail] = useState("")
   const [guestGroup, setGuestGroup] = useState("Family")
@@ -3911,61 +3922,97 @@ export default function PlanforiWebApp({
                               </span>
                               {cat}
                             </span>
-                            <span className="font-extrabold text-[#161616] text-sm tabular-nums">
-                              {money(allocAmt)}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-[#161616] text-sm tabular-nums">
+                                {money(allocAmt)}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Edit ${cat} budget`}
+                                onClick={() =>
+                                  setEditingBudgetCat({
+                                    originalCat: cat,
+                                    name: cat,
+                                    amount: String(allocAmt),
+                                  })
+                                }
+                                className="p-1.5 rounded-lg text-[#667085] hover:text-[#161616] hover:bg-[#fdf4e8] cursor-pointer transition-colors"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            </div>
                           </div>
-                        <div className="flex items-center gap-2 my-2.5">
-                          <button
-                            type="button"
-                            aria-label={`Reduce ${cat} budget`}
-                            onClick={() => {
-                              const delta = state.country === "GH" ? 100 : 10000
-                              updateCurrentEvent((e) => ({
-                                ...e,
-                                alloc: { ...e.alloc, [cat]: Math.max(0, (e.alloc[cat] ?? 0) - delta) },
-                              }))
-                            }}
-                            className="w-10 h-10 rounded-xl border border-[#161616] bg-[#fdf4e8] font-extrabold text-base text-[#161616] hover:bg-[#ffadd9] transition cursor-pointer shrink-0"
-                          >
-                            −
-                          </button>
-                          <div className="flex-1 flex items-center rounded-xl border-[1.5px] border-[#cbd2df] bg-white overflow-hidden focus-within:border-[#161616] focus-within:shadow-[0_0_0_3.5px_rgba(255,173,217,0.55)]">
-                            <span className="px-3 py-2 bg-[#fdf4e8] border-r border-[#cbd2df] text-xs font-extrabold text-[#475467] shrink-0">
-                              {currencySymbol}
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              aria-label={`${cat} budget amount`}
-                              className="w-full px-3 py-2 text-sm font-bold text-[#161616] bg-transparent outline-none tabular-nums"
-                              value={allocAmt || ""}
-                              placeholder="0"
-                              onChange={(ev) => {
-                                const val = Math.max(0, Number(ev.target.value) || 0)
-                                updateCurrentEvent((e) => ({
-                                  ...e,
-                                  alloc: { ...e.alloc, [cat]: val },
-                                }))
-                              }}
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={`Increase ${cat} budget`}
-                            onClick={() => {
-                              const delta = state.country === "GH" ? 100 : 10000
-                              updateCurrentEvent((e) => ({
-                                ...e,
-                                alloc: { ...e.alloc, [cat]: (e.alloc[cat] ?? 0) + delta },
-                              }))
-                            }}
-                            className="w-10 h-10 rounded-xl border border-[#161616] bg-[#fdf4e8] font-extrabold text-base text-[#161616] hover:bg-[#ffadd9] transition cursor-pointer shrink-0"
-                          >
-                            +
-                          </button>
-                        </div>
-                        <div className="pf-bar">
+                          {editingBudgetCat?.originalCat === cat ? (
+                            <div className="mt-2.5 p-2.5 rounded-xl bg-[#fdf4e8] border border-[#161616]/15 grid sm:grid-cols-[1fr_140px_auto] gap-2 items-center">
+                              <input
+                                type="text"
+                                className="pf-input min-w-0"
+                                style={{ marginBottom: 0, color: "#161616", backgroundColor: "#ffffff" }}
+                                value={editingBudgetCat.name}
+                                onChange={(e) =>
+                                  setEditingBudgetCat((prev) =>
+                                    prev ? { ...prev, name: e.target.value } : prev
+                                  )
+                                }
+                                placeholder="Category name"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                className="pf-input min-w-0"
+                                style={{ marginBottom: 0, color: "#161616", backgroundColor: "#ffffff" }}
+                                value={editingBudgetCat.amount}
+                                onChange={(e) =>
+                                  setEditingBudgetCat((prev) =>
+                                    prev ? { ...prev, amount: e.target.value } : prev
+                                  )
+                                }
+                                placeholder="Amount"
+                              />
+                              <div className="flex gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  className="pf-btn pf-btn-primary px-3 py-1.5 text-xs"
+                                  onClick={() => {
+                                    const nextName = editingBudgetCat.name.trim()
+                                    if (!nextName) return
+                                    const nextAmt = Math.max(0, Number(editingBudgetCat.amount) || 0)
+                                    updateCurrentEvent((e) => {
+                                      const nextAlloc: Record<string, number> = {}
+                                      for (const [k, v] of Object.entries(e.alloc)) {
+                                        if (k === editingBudgetCat.originalCat) {
+                                          nextAlloc[nextName] = nextAmt
+                                        } else {
+                                          nextAlloc[k] = v
+                                        }
+                                      }
+                                      return {
+                                        ...e,
+                                        alloc: nextAlloc,
+                                        exp: e.exp.map((x) =>
+                                          x.cat === editingBudgetCat.originalCat
+                                            ? { ...x, cat: nextName }
+                                            : x
+                                        ),
+                                      }
+                                    })
+                                    setEditingBudgetCat(null)
+                                    triggerToast("Budget category updated")
+                                  }}
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pf-btn pf-btn-outline px-3 py-1.5 text-xs"
+                                  onClick={() => setEditingBudgetCat(null)}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        <div className="pf-bar mt-2.5">
                           <div
                             className={`pf-bar-fill ${over ? "bg-[#D92D20]" : ""}`}
                             style={{
@@ -4059,40 +4106,140 @@ export default function PlanforiWebApp({
                       <div className="pf-bar-fill" style={{ width: `${eventPct(currentEvent)}%` }} />
                     </div>
                   </div>
-                  {currentEvent.tasks.map((t, idx) => (
-                    <SlideToDelete
-                      key={t.id}
-                      onRequestDelete={() =>
-                        setPendingDelete({ kind: "task", idx, label: t.t })
-                      }
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleTask(idx)}
-                        className={`pf-card w-full flex items-center gap-3 text-left transition cursor-pointer ${
-                          t.done ? "bg-[#fdf4e8] border-[#A6F4C5]" : "hover:border-[#CBD5E1]"
-                        }`}
+                  {currentEvent.tasks.map((t, idx) =>
+                    editingTask?.idx === idx ? (
+                      <div key={t.id} className="pf-card grid sm:grid-cols-[1fr_160px_auto] gap-2 items-center bg-[#fdf4e8]">
+                        <input
+                          type="text"
+                          autoFocus
+                          className="pf-input min-w-0 select-text"
+                          style={{ marginBottom: 0, color: "#161616", backgroundColor: "#ffffff" }}
+                          value={editingTask.title}
+                          onChange={(e) =>
+                            setEditingTask((prev) =>
+                              prev ? { ...prev, title: e.target.value } : prev
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              const title = editingTask.title.trim()
+                              if (!title) return
+                              updateCurrentEvent((ev) => ({
+                                ...ev,
+                                tasks: ev.tasks.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, t: title, due: editingTask.due || item.due }
+                                    : item
+                                ),
+                              }))
+                              setEditingTask(null)
+                              triggerToast("Task updated")
+                            } else if (e.key === "Escape") {
+                              setEditingTask(null)
+                            }
+                          }}
+                          placeholder="Rename task..."
+                        />
+                        <input
+                          type="date"
+                          className="pf-input min-w-0"
+                          style={{ marginBottom: 0, color: "#161616", backgroundColor: "#ffffff" }}
+                          value={editingTask.due}
+                          onChange={(e) =>
+                            setEditingTask((prev) =>
+                              prev ? { ...prev, due: e.target.value } : prev
+                            )
+                          }
+                        />
+                        <div className="flex gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            className="pf-btn pf-btn-primary px-3 py-1.5 text-xs"
+                            onClick={() => {
+                              const title = editingTask.title.trim()
+                              if (!title) return
+                              updateCurrentEvent((e) => ({
+                                ...e,
+                                tasks: e.tasks.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, t: title, due: editingTask.due || item.due }
+                                    : item
+                                ),
+                              }))
+                              setEditingTask(null)
+                              triggerToast("Task updated")
+                            }}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="pf-btn pf-btn-outline px-3 py-1.5 text-xs"
+                            onClick={() => setEditingTask(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <SlideToDelete
+                        key={t.id}
+                        onRequestDelete={() =>
+                          setPendingDelete({ kind: "task", idx, label: t.t })
+                        }
                       >
-                        <span
-                          className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-transform ${
-                            t.done
-                              ? "bg-[#e0559f] border-[#e0559f] text-white scale-105"
-                              : "border-[#D0D5DD]"
+                        <div
+                          className={`pf-card w-full flex items-center gap-3 text-left transition ${
+                            t.done ? "bg-[#fdf4e8] border-[#A6F4C5]" : "hover:border-[#CBD5E1]"
                           }`}
                         >
-                          {t.done ? <Check size={13} /> : null}
-                        </span>
-                        <span
-                          className={`flex-1 text-sm font-semibold ${
-                            t.done ? "line-through text-[#667085]" : "text-[#161616]"
-                          }`}
-                        >
-                          {t.t}
-                        </span>
-                        <span className="pf-chip pf-chip-ink">{formatDate(t.due)}</span>
-                      </button>
-                    </SlideToDelete>
-                  ))}
+                          <button
+                            type="button"
+                            onClick={() => toggleTask(idx)}
+                            className="flex-1 flex items-center gap-3 text-left cursor-pointer min-w-0 bg-transparent border-0 p-0"
+                          >
+                            <span
+                              className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-transform ${
+                                t.done
+                                  ? "bg-[#e0559f] border-[#e0559f] text-white scale-105"
+                                  : "border-[#D0D5DD]"
+                              }`}
+                            >
+                              {t.done ? <Check size={13} /> : null}
+                            </span>
+                            <span
+                              className={`flex-1 text-sm font-semibold truncate ${
+                                t.done ? "line-through text-[#667085]" : "text-[#161616]"
+                              }`}
+                            >
+                              {t.t}
+                            </span>
+                          </button>
+                          <span className="pf-chip pf-chip-ink shrink-0">{formatDate(t.due)}</span>
+                          <button
+                            type="button"
+                            aria-label={`Edit task ${t.t}`}
+                            onClick={() =>
+                              setEditingTask({ idx, title: t.t, due: t.due })
+                            }
+                            className="p-1.5 rounded-lg text-[#667085] hover:text-[#161616] hover:bg-[#fdf4e8] cursor-pointer transition-colors shrink-0"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete task ${t.t}`}
+                            onClick={() =>
+                              setPendingDelete({ kind: "task", idx, label: t.t })
+                            }
+                            className="p-1.5 rounded-lg text-[#98A2B3] hover:text-[#D92D20] hover:bg-[#FEF3F2] cursor-pointer transition-colors shrink-0"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </SlideToDelete>
+                    )
+                  )}
                   <div className="pf-card flex flex-col sm:flex-row gap-2">
                     <input
                       className="pf-input mb-0 flex-1"
