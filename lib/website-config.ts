@@ -12,6 +12,10 @@ export type WebsiteSectionKey =
   | "faq"
 
 export interface EventWebsiteConfig {
+  created?: boolean
+  galleryCreated?: boolean
+  galleryTitle?: string
+  galleryWelcome?: string
   subdomain: string
   coupleNames: string
   headline: string
@@ -99,7 +103,7 @@ export const DEFAULT_SECTIONS: [WebsiteSectionKey, boolean][] = [
   ["venue", true],
   ["dress", true],
   ["stay", true],
-  ["gallery", true],
+  ["gallery", false],
   ["gifts", true],
   ["rsvp", true],
   ["faq", true],
@@ -125,6 +129,12 @@ export function normalizeWebsiteConfig(
       .replace(/^-|-$/g, "") || "our-event"
 
   return {
+    created: raw?.created ?? false,
+    galleryCreated: raw?.galleryCreated ?? false,
+    galleryTitle: raw?.galleryTitle || `${raw?.coupleNames || fallback.name} Digital Gallery`,
+    galleryWelcome:
+      raw?.galleryWelcome ||
+      "Snap and share your favorite photos and videos live with everyone celebrating today.",
     subdomain: slug,
     coupleNames: raw?.coupleNames || fallback.name,
     headline: raw?.headline || fallback.headline,
@@ -144,7 +154,7 @@ export function normalizeWebsiteConfig(
     inkColor: raw?.inkColor || "#1f1b18",
     schedule: raw?.schedule ?? fallback.schedule,
     showStory: raw?.showStory ?? true,
-    showGallery: raw?.showGallery ?? true,
+    showGallery: raw?.showGallery ?? false,
     showRsvp: raw?.showRsvp ?? true,
     showRegistry: raw?.showRegistry ?? true,
     heroLayout: raw?.heroLayout || "editorial",

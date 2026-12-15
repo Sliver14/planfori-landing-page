@@ -334,7 +334,6 @@ export default function PublicEventWebsitePage() {
   const navItems: { key: WebsiteSectionKey; label: string; href: string }[] = [
     hasSection("story") ? { key: "story", label: "Story", href: "#story-s" } : null,
     hasSection("schedule") ? { key: "schedule", label: "Schedule", href: "#schedule-s" } : null,
-    hasSection("gallery") ? { key: "gallery", label: "Gallery", href: "#gallery-s" } : null,
     hasSection("gifts") ? { key: "gifts", label: "Gifts", href: "#gifts-s" } : null,
     hasSection("faq") ? { key: "faq", label: "FAQ", href: "#faq-s" } : null,
   ].filter(Boolean) as { key: WebsiteSectionKey; label: string; href: string }[]
@@ -815,64 +814,7 @@ export default function PublicEventWebsitePage() {
         )
 
       case "gallery":
-        return (
-          <section
-            key="gallery"
-            id="gallery-s"
-            className="py-16 sm:py-20 px-4 sm:px-6"
-            style={{ background: "#f6f1e3" }}
-          >
-            <div className="max-w-6xl mx-auto text-center space-y-8">
-              <div>
-                <span
-                  className="text-xs font-bold uppercase tracking-[0.24em]"
-                  style={{ color: site.primaryColor }}
-                >
-                  Gallery
-                </span>
-                <h2
-                  className="text-3xl sm:text-5xl mt-1"
-                  style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
-                >
-                  Our Favorite Moments
-                </h2>
-              </div>
-
-              {/* 3-column mosaic with tall span-2 center feature photo */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 auto-rows-[210px]">
-                {mosaicPhotos.slice(0, 5).map((url, idx) => {
-                  const isCenterFeature = idx === 1
-                  return (
-                    <div
-                      key={`${url}_${idx}`}
-                      className={`overflow-hidden bg-white p-2 shadow-md border border-[#eadfd4] ${
-                        isCenterFeature ? "sm:row-span-2" : ""
-                      }`}
-                      style={{ borderRadius: radiusPx }}
-                    >
-                      <img
-                        src={url}
-                        alt={`${site.coupleNames} moment ${idx + 1}`}
-                        className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-                        style={{ borderRadius: `calc(${radiusPx} - 6px)` }}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div>
-                <Link
-                  href={`/g/${slug}`}
-                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider text-white shadow-md transition-transform hover:-translate-y-0.5"
-                  style={{ background: site.primaryColor }}
-                >
-                  <Camera size={15} /> Open Live Digital Gallery &amp; Upload Photos
-                </Link>
-              </div>
-            </div>
-          </section>
-        )
+        return null
 
       case "gifts":
         return (

@@ -89,7 +89,7 @@ type AccountType = "ind" | "pro" | "vendor"
 type CountryCode = string
 type Screen = "welcome" | "signup" | "type" | "country" | "main" | "wiz" | "ws"
 type MainNav = "home" | "clients" | "events" | "vendors" | "alerts" | "me"
-type WsTab = "overview" | "budget" | "tasks" | "vendors" | "bookings" | "guests" | "website"
+type WsTab = "overview" | "budget" | "tasks" | "vendors" | "bookings" | "guests" | "website" | "gallery"
 type Rsvp = "Pending" | "Yes" | "No"
 type SouvenirState = "Idea" | "Ordered" | "Delivered"
 
@@ -681,6 +681,10 @@ function buildEvent(
     giftContributions: [],
     galleryPhotos: [],
     website: {
+      created: false,
+      galleryCreated: false,
+      galleryTitle: `${input.name} Digital Gallery`,
+      galleryWelcome: "Snap and share your favorite photos and videos live with everyone celebrating today.",
       subdomain: slug,
       coupleNames: input.name,
       headline: theme.defaultHeadline,
@@ -698,7 +702,7 @@ function buildEvent(
       surfaceColor: "#fdf4e8",
       schedule: theme.schedule,
       showStory: true,
-      showGallery: true,
+      showGallery: false,
       showRsvp: true,
       showRegistry: true,
     },
@@ -717,6 +721,8 @@ function buildDemoState(): AppState {
     mode: "auto",
     client: null,
   })
+  demoEvt.website.created = true
+  demoEvt.website.galleryCreated = true
   demoEvt.website.subdomain = "tola-and-femi"
   demoEvt.website.coupleNames = "Tola & Femi"
   demoEvt.tasks[0].done = true
@@ -922,6 +928,7 @@ export default function PlanforiWebApp({
     | null
     | { type: "client" }
     | { type: "increaseBudget" }
+    | { type: "changeBudget" }
     | { type: "expense"; cat: string }
     | { type: "quote"; vendIdx: number }
     | { type: "payment"; vendIdx: number }
@@ -955,7 +962,14 @@ export default function PlanforiWebApp({
   const [hostGiftAmount, setHostGiftAmount] = useState("")
   const [hostGiftMethod, setHostGiftMethod] = useState("Bank Transfer")
   const [hostGiftMessage, setHostGiftMessage] = useState("")
-  const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "look" | "content" | "sections" | "gallery">("basics")
+  const [websiteEditorTab, setWebsiteEditorTab] = useState<"basics" | "look" | "content" | "sections">("basics")
+  const [websiteWizardOpen, setWebsiteWizardOpen] = useState(false)
+  const [websiteWizardStep, setWebsiteWizardStep] = useState(0)
+  const [websiteHeroProgress, setWebsiteHeroProgress] = useState<number | null>(null)
+  const [websiteStoryProgress, setWebsiteStoryProgress] = useState<number | null>(null)
+  const [galleryWizardOpen, setGalleryWizardOpen] = useState(false)
+  const [galleryWizardStep, setGalleryWizardStep] = useState(0)
+  const [galleryJustCreated, setGalleryJustCreated] = useState(false)
   const [guestsSubTab, setGuestsSubTab] = useState<"rsvp" | "registry" | "souvenirs">("rsvp")
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop")
   const [websitePreviewMode, setWebsitePreviewMode] = useState<"live" | "mock">("live")
@@ -3870,7 +3884,17 @@ export default function PlanforiWebApp({
                     <div className="flex flex-wrap gap-2 mt-4">
                       <button
                         type="button"
-                        className="px-3.5 py-1.5 rounded-lg bg-[#e0559f] text-white text-xs font-semibold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-lg bg-[#e0559f] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                        onClick={() => {
+                          setSheetInput1(String(currentEvent.budget || ""))
+                          setSheet({ type: "changeBudget" })
+                        }}
+                      >
+                        <Pencil size={13} /> Change Budget
+                      </button>
+                      <button
+                        type="button"
+                        className="px-3.5 py-1.5 rounded-lg bg-white/15 text-white text-xs font-semibold cursor-pointer"
                         onClick={() => {
                           setSheetInput1("")
                           setSheet({ type: "increaseBudget" })
@@ -5309,6 +5333,35 @@ export default function PlanforiWebApp({
                     return next
                   }
 
+                  if (!site.created && !websiteWizardOpen) {
+                    return (
+                      <div className="pf-card max-w-xl mx-auto text-center py-12 px-6 space-y-5 pf-fade-in">
+                        <div className="w-14 h-14 rounded-2xl bg-[#161616] text-[#ffadd9] inline-flex items-center justify-center mx-auto">
+                          <Globe size={26} />
+                        </div>
+                        <div className="space-y-2">
+                          <span className="pf-chip pf-chip-pink">{currentEvent.cat} Website</span>
+                          <h2 className="text-2xl font-extrabold text-[#161616]">
+                            Create your custom event website
+                          </h2>
+                          <p className="text-sm text-[#475467] max-w-md mx-auto leading-relaxed">
+                            Set up your couple or host title, choose a color theme, upload your hero and love story photos, and publish a live RSVP &amp; gift website in a few guided steps.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWebsiteWizardStep(0)
+                            setWebsiteWizardOpen(true)
+                          }}
+                          className="pf-btn pf-btn-primary pf-cta-float px-7"
+                        >
+                          <Sparkles size={16} /> Create Event Website
+                        </button>
+                      </div>
+                    )
+                  }
+
                   return (
                     <div className="grid lg:grid-cols-12 gap-6 max-w-6xl mx-auto items-start">
                       {/* Host-Only Website Studio */}
@@ -5329,7 +5382,6 @@ export default function PlanforiWebApp({
                               ["look", "Look"],
                               ["content", "Content"],
                               ["sections", "Sections"],
-                              ["gallery", "Gallery & QR"],
                             ] as const
                           ).map(([key, label]) => (
                             <button
@@ -5882,165 +5934,6 @@ export default function PlanforiWebApp({
                           </div>
                         ) : null}
 
-                        {websiteEditorTab === "gallery" ? (
-                          <div className="space-y-4 pf-fade-in">
-                            <QrCodeCard
-                              eventName={currentEvent.name}
-                              coupleNames={site.coupleNames}
-                              eventDate={formatDate(currentEvent.date)}
-                              subdomainUrl={subdomainUrl}
-                              galleryLocalPath={`/g/${cleanSlug}`}
-                              accentColor={site.accentColor}
-                              onToast={triggerToast}
-                            />
-
-                            <div>
-                              <label className="pf-label">
-                                Digital Gallery Photos ({site.galleryUrls.length + (currentEvent.galleryPhotos ?? []).length})
-                              </label>
-                              <div className="flex gap-2 items-center mb-2.5">
-                                <input
-                                  className="pf-input mb-0 flex-1"
-                                  value={newGalleryUrl}
-                                  onChange={(e) => setNewGalleryUrl(e.target.value)}
-                                  placeholder="Add photo URL..."
-                                />
-                                <button
-                                  type="button"
-                                  className="pf-action-dark shrink-0"
-                                  onClick={() => {
-                                    if (!newGalleryUrl.trim()) return
-                                    patchSite({ galleryUrls: [...site.galleryUrls, newGalleryUrl.trim()] })
-                                    setNewGalleryUrl("")
-                                  }}
-                                >
-                                  Add
-                                </button>
-                                <label className="px-3.5 py-2.5 rounded-full border border-[#161616] bg-[#fdf4e8] text-xs font-extrabold cursor-pointer shrink-0">
-                                  {galleryUploadProgress !== null ? `${galleryUploadProgress}%` : "Upload"}
-                                  <input
-                                    type="file"
-                                    accept="image/*,video/*"
-                                    className="hidden"
-                                    disabled={galleryUploadProgress !== null}
-                                    onChange={async (e) => {
-                                      const file = e.target.files?.[0]
-                                      e.target.value = ""
-                                      if (!file) return
-                                      setGalleryUploadProgress(0)
-                                      try {
-                                        const uploaded = await uploadMediaWithR2Fallback(
-                                          file,
-                                          `galleries/${cleanSlug || "event"}`,
-                                          (pct) => setGalleryUploadProgress(pct)
-                                        )
-                                        updateCurrentEvent((ev) => ({
-                                          ...ev,
-                                          galleryPhotos: [
-                                            ...(ev.galleryPhotos ?? []),
-                                            {
-                                              id: `gal_${Date.now()}`,
-                                              url: uploaded.url,
-                                              storageKey: uploaded.storageKey,
-                                              uploadedBy: site.coupleNames || "Host",
-                                              caption: uploaded.mediaType === "video" ? "Host video" : "Host upload",
-                                              date: isoDate(new Date()),
-                                            },
-                                          ],
-                                        }))
-                                        triggerToast(
-                                          uploaded.mediaType === "video"
-                                            ? "Video uploaded to digital gallery"
-                                            : "Photo uploaded to digital gallery"
-                                        )
-                                      } catch (err) {
-                                        triggerToast(
-                                          err instanceof Error ? err.message : "Could not upload media"
-                                        )
-                                      } finally {
-                                        setGalleryUploadProgress(null)
-                                      }
-                                    }}
-                                  />
-                                </label>
-                              </div>
-                              {galleryUploadProgress !== null ? (
-                                <div className="mb-3 space-y-1">
-                                  <div className="flex items-center justify-between text-[11px] font-bold text-[#475467]">
-                                    <span>Uploading media…</span>
-                                    <span>{galleryUploadProgress}%</span>
-                                  </div>
-                                  <div className="h-2 w-full rounded-full bg-[#fdf4e8] overflow-hidden border border-[#161616]/20">
-                                    <div
-                                      className="h-full bg-[#e0559f] transition-all duration-150"
-                                      style={{ width: `${galleryUploadProgress}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              ) : null}
-                              <div className="flex flex-wrap gap-2">
-                                {site.galleryUrls
-                                  .filter((url) => Boolean(url && url.trim()))
-                                  .map((url, idx) => (
-                                  <div key={`preset_${idx}`} className="relative">
-                                    <img
-                                      src={url}
-                                      alt={`Gallery ${idx + 1}`}
-                                      className="w-14 h-14 rounded-xl object-cover border border-[#161616]"
-                                    />
-                                    <button
-                                      type="button"
-                                      aria-label="Remove photo"
-                                      onClick={() =>
-                                        patchSite({
-                                          galleryUrls: site.galleryUrls.filter((_, i) => i !== idx),
-                                        })
-                                      }
-                                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#161616] text-white text-[10px] flex items-center justify-center cursor-pointer"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
-                                {(currentEvent.galleryPhotos ?? [])
-                                  .filter((photo) => Boolean(photo.url && photo.url.trim()))
-                                  .map((photo) => (
-                                  <div key={photo.id} className="relative" title={`Uploaded by ${photo.uploadedBy}`}>
-                                    {isVideoMedia(photo.url) ? (
-                                      <video
-                                        src={photo.url}
-                                        muted
-                                        playsInline
-                                        preload="metadata"
-                                        className="w-14 h-14 rounded-xl object-cover border-2 border-[#e0559f]"
-                                      />
-                                    ) : (
-                                      <img
-                                        src={photo.url}
-                                        alt={photo.caption || photo.uploadedBy}
-                                        className="w-14 h-14 rounded-xl object-cover border-2 border-[#e0559f]"
-                                      />
-                                    )}
-                                    <button
-                                      type="button"
-                                      aria-label="Remove guest photo"
-                                      onClick={() =>
-                                        updateCurrentEvent((ev) => ({
-                                          ...ev,
-                                          galleryPhotos: (ev.galleryPhotos ?? []).filter((p) => p.id !== photo.id),
-                                        }))
-                                      }
-                                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#161616] text-white text-[10px] flex items-center justify-center cursor-pointer"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        ) : null}
-
                         {websiteEditorTab === "sections" ? (
                           <div className="space-y-2 pf-fade-in">
                             <p className="text-xs text-[#475467]">
@@ -6470,6 +6363,323 @@ export default function PlanforiWebApp({
                   )
                 })()
               ) : null}
+              {/* SEPARATE DIGITAL GALLERY TAB */}
+              {state.tab === "gallery" && !canAccessFeature(entitlements, "gallery")
+                ? renderUpgradeGate(
+                    "gallery",
+                    "QR Digital Gallery & Guest Media Uploads",
+                    "Create a dedicated digital photo & video album with a printable QR code and shareable link on Premium."
+                  )
+                : null}
+
+              {state.tab === "gallery" && canAccessFeature(entitlements, "gallery") ? (
+                (() => {
+                  const theme = EVENT_WEBSITE_THEMES[currentEvent.cat] ?? EVENT_WEBSITE_THEMES.Wedding
+                  const site = normalizeWebsiteConfig(currentEvent.website, {
+                    name: currentEvent.name,
+                    loc: currentEvent.loc,
+                    headline: theme.defaultHeadline,
+                    welcomeMessage: theme.defaultMessage,
+                    dressCode: theme.defaultDressCode,
+                    primaryColor: theme.bg,
+                    accentColor: theme.accent,
+                    schedule: theme.schedule,
+                  })
+                  const cleanSlug = site.subdomain
+                  const galleryLocalPath = `/g/${cleanSlug}`
+                  const galleryFullUrl =
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}${galleryLocalPath}`
+                      : `https://planfori.com${galleryLocalPath}`
+
+                  const patchGallerySite = (patch: Partial<EventWebsiteConfig>) => {
+                    updateCurrentEvent((ev) => ({
+                      ...ev,
+                      website: { ...site, ...patch },
+                    }))
+                  }
+
+                  if (!site.galleryCreated && !galleryWizardOpen) {
+                    return (
+                      <div className="pf-card max-w-xl mx-auto text-center py-12 px-6 space-y-5 pf-fade-in">
+                        <div className="w-14 h-14 rounded-2xl bg-[#161616] text-[#ffadd9] inline-flex items-center justify-center mx-auto">
+                          <Camera size={26} />
+                        </div>
+                        <div className="space-y-2">
+                          <span className="pf-chip pf-chip-pink">Digital Gallery</span>
+                          <h2 className="text-2xl font-extrabold text-[#161616]">
+                            Set up your event digital gallery
+                          </h2>
+                          <p className="text-sm text-[#475467] max-w-md mx-auto leading-relaxed">
+                            Create a dedicated photo &amp; video gallery separate from your event website. Guests can scan a QR code or open your link to view and upload moments live.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGalleryWizardStep(0)
+                            setGalleryWizardOpen(true)
+                          }}
+                          className="pf-btn pf-btn-primary pf-cta-float px-7"
+                        >
+                          <Camera size={16} /> Create Digital Gallery
+                        </button>
+                      </div>
+                    )
+                  }
+
+                  return (
+                    <div className="max-w-5xl mx-auto space-y-6 pf-fade-in">
+                      {galleryJustCreated ? (
+                        <div className="p-6 rounded-3xl bg-[#ECFDF3] border-2 border-[#36A875] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="flex items-start gap-3">
+                            <span className="w-10 h-10 rounded-2xl bg-[#36A875] text-white flex items-center justify-center shrink-0">
+                              <CheckCircle2 size={20} />
+                            </span>
+                            <div>
+                              <h2 className="text-lg font-extrabold text-[#067647]">
+                                Your Digital Gallery is Live!
+                              </h2>
+                              <p className="text-xs text-[#067647]/85 mt-0.5">
+                                Share the link or QR code below so guests can view and upload photos &amp; videos.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (navigator.clipboard) navigator.clipboard.writeText(galleryFullUrl).catch(() => {})
+                                triggerToast("Gallery URL copied")
+                              }}
+                              className="pf-action-dark inline-flex items-center gap-1"
+                            >
+                              <Copy size={12} /> Copy URL
+                            </button>
+                            <a
+                              href={galleryLocalPath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="pf-btn pf-btn-primary px-4 py-2 text-xs"
+                            >
+                              <ExternalLink size={13} /> Open Gallery
+                            </a>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="grid lg:grid-cols-12 gap-6 items-start">
+                        <div className="lg:col-span-5 pf-card space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <h2 className="text-lg font-extrabold text-[#161616]">
+                                {site.galleryTitle || `${currentEvent.name} Gallery`}
+                              </h2>
+                              <p className="text-xs text-[#475467]">
+                                Share via QR code or direct URL
+                              </p>
+                            </div>
+                            <span className="pf-chip pf-chip-pink">Live</span>
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-[#fdf4e8] border border-[#161616]/20 flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#161616] truncate">{galleryFullUrl}</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (navigator.clipboard) navigator.clipboard.writeText(galleryFullUrl).catch(() => {})
+                                  triggerToast("Gallery URL copied")
+                                }}
+                                className="pf-action-dark inline-flex items-center gap-1"
+                              >
+                                <Copy size={12} /> Copy
+                              </button>
+                              <a
+                                href={galleryLocalPath}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="pf-action-pink inline-flex items-center gap-1"
+                              >
+                                <ExternalLink size={12} /> Open
+                              </a>
+                            </div>
+                          </div>
+
+                          <QrCodeCard
+                            eventName={site.galleryTitle || currentEvent.name}
+                            coupleNames={site.coupleNames}
+                            eventDate={formatDate(currentEvent.date)}
+                            subdomainUrl={galleryFullUrl}
+                            galleryLocalPath={galleryLocalPath}
+                            accentColor={site.accentColor}
+                            onToast={triggerToast}
+                          />
+                        </div>
+
+                        <div className="lg:col-span-7 pf-card space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h3 className="text-base font-extrabold text-[#161616]">
+                                Photos &amp; Videos ({site.galleryUrls.length + (currentEvent.galleryPhotos ?? []).length})
+                              </h3>
+                              <p className="text-xs text-[#475467]">
+                                Upload photos or videos to your digital gallery
+                              </p>
+                            </div>
+                            <label className="pf-btn pf-btn-primary px-4 py-2 text-xs cursor-pointer">
+                              {galleryUploadProgress !== null ? `Uploading ${galleryUploadProgress}%` : "+ Upload Photo / Video"}
+                              <input
+                                type="file"
+                                accept="image/*,video/*"
+                                className="hidden"
+                                disabled={galleryUploadProgress !== null}
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0]
+                                  e.target.value = ""
+                                  if (!file) return
+                                  setGalleryUploadProgress(0)
+                                  try {
+                                    const uploaded = await uploadMediaWithR2Fallback(
+                                      file,
+                                      `galleries/${cleanSlug || "event"}`,
+                                      (pct) => setGalleryUploadProgress(pct)
+                                    )
+                                    updateCurrentEvent((ev) => ({
+                                      ...ev,
+                                      galleryPhotos: [
+                                        ...(ev.galleryPhotos ?? []),
+                                        {
+                                          id: `gal_${Date.now()}`,
+                                          url: uploaded.url,
+                                          storageKey: uploaded.storageKey,
+                                          uploadedBy: site.coupleNames || "Host",
+                                          caption: uploaded.mediaType === "video" ? "Host video" : "Host upload",
+                                          date: isoDate(new Date()),
+                                        },
+                                      ],
+                                    }))
+                                    triggerToast(
+                                      uploaded.mediaType === "video"
+                                        ? "Video uploaded to digital gallery"
+                                        : "Photo uploaded to digital gallery"
+                                    )
+                                  } catch (err) {
+                                    triggerToast(
+                                      err instanceof Error ? err.message : "Could not upload media"
+                                    )
+                                  } finally {
+                                    setGalleryUploadProgress(null)
+                                  }
+                                }}
+                              />
+                            </label>
+                          </div>
+
+                          {galleryUploadProgress !== null ? (
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-bold text-[#475467]">
+                                <span>Uploading media…</span>
+                                <span>{galleryUploadProgress}%</span>
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-[#fdf4e8] overflow-hidden border border-[#161616]/20">
+                                <div
+                                  className="h-full bg-[#e0559f] transition-all duration-150"
+                                  style={{ width: `${galleryUploadProgress}%` }}
+                                />
+                              </div>
+                            </div>
+                          ) : null}
+
+                          <div className="flex gap-2 items-center">
+                            <input
+                              className="pf-input mb-0 flex-1"
+                              style={{ marginBottom: 0 }}
+                              value={newGalleryUrl}
+                              onChange={(e) => setNewGalleryUrl(e.target.value)}
+                              placeholder="Or paste photo/video URL..."
+                            />
+                            <button
+                              type="button"
+                              className="pf-action-dark shrink-0"
+                              onClick={() => {
+                                if (!newGalleryUrl.trim()) return
+                                patchGallerySite({ galleryUrls: [...site.galleryUrls, newGalleryUrl.trim()] })
+                                setNewGalleryUrl("")
+                              }}
+                            >
+                              Add URL
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {(currentEvent.galleryPhotos ?? [])
+                              .filter((photo) => Boolean(photo.url && photo.url.trim()))
+                              .map((photo) => (
+                                <div key={photo.id} className="relative rounded-2xl overflow-hidden border-2 border-[#161616] bg-[#fdf4e8]">
+                                  {isVideoMedia(photo.url) ? (
+                                    <video
+                                      src={photo.url}
+                                      controls
+                                      playsInline
+                                      preload="metadata"
+                                      className="w-full h-36 object-cover bg-black"
+                                    />
+                                  ) : (
+                                    <img
+                                      src={photo.url}
+                                      alt={photo.caption || photo.uploadedBy}
+                                      className="w-full h-36 object-cover"
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    aria-label="Remove media"
+                                    onClick={() =>
+                                      updateCurrentEvent((ev) => ({
+                                        ...ev,
+                                        galleryPhotos: (ev.galleryPhotos ?? []).filter((p) => p.id !== photo.id),
+                                      }))
+                                    }
+                                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#161616] text-white text-xs flex items-center justify-center cursor-pointer"
+                                  >
+                                    ×
+                                  </button>
+                                  <div className="px-2.5 py-1.5 bg-white border-t border-[#161616]/15 text-[11px] font-bold text-[#161616] truncate">
+                                    {photo.uploadedBy}
+                                  </div>
+                                </div>
+                              ))}
+                            {site.galleryUrls
+                              .filter((url) => Boolean(url && url.trim()))
+                              .map((url, idx) => (
+                                <div key={`preset_${idx}`} className="relative rounded-2xl overflow-hidden border border-[#161616] bg-[#fdf4e8]">
+                                  <img
+                                    src={url}
+                                    alt={`Gallery ${idx + 1}`}
+                                    className="w-full h-36 object-cover"
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label="Remove photo"
+                                    onClick={() =>
+                                      patchGallerySite({
+                                        galleryUrls: site.galleryUrls.filter((_, i) => i !== idx),
+                                      })
+                                    }
+                                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#161616] text-white text-xs flex items-center justify-center cursor-pointer"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })()
+              ) : null}
             </div>
 
             {/* Mobile "More" Drawer above Bottom Nav */}
@@ -6487,6 +6697,7 @@ export default function PlanforiWebApp({
                       ["vendors", "Vendors", Compass],
                       ["bookings", "Bookings", CreditCard],
                       ["website", "Website", Globe],
+                      ["gallery", "Gallery", Camera],
                     ] as const
                   ).map(([key, label, Icon]) => {
                     const active = state.tab === key
@@ -6547,7 +6758,8 @@ export default function PlanforiWebApp({
                     mobileMoreOpen ||
                     state.tab === "vendors" ||
                     state.tab === "bookings" ||
-                    state.tab === "website"
+                    state.tab === "website" ||
+                    state.tab === "gallery"
                       ? "pf-ws-nav-active"
                       : ""
                   }`}
@@ -6560,7 +6772,9 @@ export default function PlanforiWebApp({
                         ? "Bookings"
                         : state.tab === "website"
                           ? "Website"
-                          : "More"}
+                          : state.tab === "gallery"
+                            ? "Gallery"
+                            : "More"}
                   </span>
                 </button>
               </div>
@@ -6576,6 +6790,7 @@ export default function PlanforiWebApp({
                     ["bookings", "Bookings", CreditCard],
                     ["guests", "Guests", Users],
                     ["website", "Website", Globe],
+                    ["gallery", "Gallery", Camera],
                   ] as const
                 ).map(([key, label, Icon]) => {
                   const active = state.tab === key
@@ -6621,6 +6836,32 @@ export default function PlanforiWebApp({
                   }}
                 >
                   Save Client
+                </button>
+              </>
+            ) : null}
+
+            {sheet.type === "changeBudget" ? (
+              <>
+                <h3 className="text-lg font-extrabold text-[#161616] mb-3">Change Total Budget</h3>
+                <label className="pf-label">New Total Budget ({currencySymbol})</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="pf-input"
+                  value={sheetInput1}
+                  onChange={(e) => setSheetInput1(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="pf-btn pf-btn-primary w-full mt-2"
+                  onClick={() => {
+                    const nextBudget = Math.max(0, Number(sheetInput1) || 0)
+                    updateCurrentEvent((e) => ({ ...e, budget: nextBudget }))
+                    triggerToast("Total budget updated")
+                    setSheet(null)
+                  }}
+                >
+                  Save Total Budget
                 </button>
               </>
             ) : null}
@@ -7288,6 +7529,580 @@ export default function PlanforiWebApp({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {/* Full-Screen Interactive Website Setup Wizard */}
+      {websiteWizardOpen && currentEvent ? (
+        (() => {
+          const theme = EVENT_WEBSITE_THEMES[currentEvent.cat] ?? EVENT_WEBSITE_THEMES.Wedding
+          const site = normalizeWebsiteConfig(currentEvent.website, {
+            name: currentEvent.name,
+            loc: currentEvent.loc,
+            headline: theme.defaultHeadline,
+            welcomeMessage: theme.defaultMessage,
+            dressCode: theme.defaultDressCode,
+            primaryColor: theme.bg,
+            accentColor: theme.accent,
+            schedule: theme.schedule,
+          })
+          const patchSite = (patch: Partial<EventWebsiteConfig>) => {
+            updateCurrentEvent((ev) => ({
+              ...ev,
+              website: { ...site, ...patch },
+            }))
+          }
+          const totalSteps = 5
+          return (
+            <div className="fixed inset-0 z-50 bg-[#fdf4e8] flex flex-col overflow-y-auto pf-fade-in" role="dialog" aria-modal="true" aria-label="Create Event Website">
+              <div className="sticky top-0 z-10 bg-[#161616] text-white px-5 py-3.5 border-b border-white/10">
+                <div className="max-w-2xl mx-auto flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setWebsiteWizardOpen(false)}
+                    className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    aria-label="Close website setup"
+                  >
+                    <X size={16} />
+                  </button>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                      <span>Create Event Website</span>
+                      <span className="text-[#ffadd9]">Step {websiteWizardStep + 1} of {totalSteps}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full bg-[#ffadd9] transition-all duration-300"
+                        style={{ width: `${((websiteWizardStep + 1) / totalSteps) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 flex items-center justify-center p-5">
+                <div className="pf-card max-w-xl w-full space-y-5 pf-fade-in">
+                  {websiteWizardStep === 0 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 1 · Basics</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Name &amp; Website Link</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Set the main title, headline, and custom link for your guest website.
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="pf-label">Couple / Host Title</label>
+                          <input
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            value={site.coupleNames}
+                            onChange={(e) => patchSite({ coupleNames: e.target.value })}
+                            placeholder="e.g. Tola & Femi"
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Headline</label>
+                          <input
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            value={site.headline}
+                            onChange={(e) => patchSite({ headline: e.target.value })}
+                            placeholder="We’re getting married!"
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Custom Subdomain</label>
+                          <div className="flex items-center rounded-xl border-[1.5px] border-[#cbd2df] bg-white overflow-hidden">
+                            <input
+                              className="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-semibold text-[#161616] bg-transparent outline-none"
+                              value={site.subdomain}
+                              onChange={(e) => patchSite({ subdomain: e.target.value })}
+                              placeholder="tola-and-femi"
+                            />
+                            <span className="px-3 py-2.5 bg-[#fdf4e8] border-l border-[#cbd2df] text-xs font-extrabold text-[#475467]">
+                              .planfori.com
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {websiteWizardStep === 1 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 2 · Visual Theme</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Pick your color palette</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Choose an editorial color theme for your invitation &amp; event page.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {Object.entries(WEBSITE_THEMES).map(([label, t]) => {
+                          const selected = site.primaryColor.toLowerCase() === t.primary.toLowerCase()
+                          return (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() =>
+                                patchSite({
+                                  primaryColor: t.primary,
+                                  accentColor: t.accent,
+                                  surfaceColor: t.surface,
+                                  inkColor: t.ink,
+                                })
+                              }
+                              className={`p-3 rounded-2xl border-2 text-left cursor-pointer transition-all ${
+                                selected
+                                  ? "border-[#161616] bg-[#fdf4e8] shadow-[3px_3px_0_#161616]"
+                                  : "border-[#E4E7EC] bg-white hover:border-[#161616]/50"
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 mb-2">
+                                <span className="w-5 h-5 rounded-full border border-[#161616]/20" style={{ background: t.primary }} />
+                                <span className="w-5 h-5 rounded-full border border-[#161616]/20" style={{ background: t.accent }} />
+                                <span className="w-5 h-5 rounded-full border border-[#161616]/20" style={{ background: t.surface }} />
+                              </div>
+                              <div className="text-xs font-extrabold text-[#161616]">{label}</div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </>
+                  ) : null}
+
+                  {websiteWizardStep === 2 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 3 · Hero Photo</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Upload your cover photo</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          This is the first image guests see at the top of your event website.
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        {site.heroImageUrl ? (
+                          <img
+                            src={site.heroImageUrl}
+                            alt="Hero preview"
+                            className="w-full h-56 object-cover rounded-2xl border-2 border-[#161616]"
+                          />
+                        ) : null}
+                        <label className="pf-btn pf-btn-primary w-full cursor-pointer">
+                          <Camera size={15} /> {websiteHeroProgress !== null ? `Uploading ${websiteHeroProgress}%` : "Upload Hero Photo"}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            disabled={websiteHeroProgress !== null}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0]
+                              e.target.value = ""
+                              if (!file) return
+                              setWebsiteHeroProgress(0)
+                              try {
+                                const uploaded = await uploadMediaWithR2Fallback(
+                                  file,
+                                  `websites/${site.subdomain || "event"}`,
+                                  (pct) => setWebsiteHeroProgress(pct)
+                                )
+                                patchSite({ heroImageUrl: uploaded.url })
+                                triggerToast("Hero photo uploaded")
+                              } catch (err) {
+                                triggerToast(err instanceof Error ? err.message : "Upload failed")
+                              } finally {
+                                setWebsiteHeroProgress(null)
+                              }
+                            }}
+                          />
+                        </label>
+                        {websiteHeroProgress !== null ? (
+                          <div className="h-2 w-full rounded-full bg-[#fdf4e8] overflow-hidden border border-[#161616]/20">
+                            <div className="h-full bg-[#e0559f] transition-all duration-150" style={{ width: `${websiteHeroProgress}%` }} />
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : null}
+
+                  {websiteWizardStep === 3 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 4 · Love Story &amp; Welcome</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Share your story</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Add your welcome message, story text, and an optional story photo.
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="pf-label">Welcome Message</label>
+                          <textarea
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            rows={2}
+                            value={site.welcomeMessage}
+                            onChange={(e) => patchSite({ welcomeMessage: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Story Title</label>
+                          <input
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            value={site.storyTitle}
+                            onChange={(e) => patchSite({ storyTitle: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Love Story / About</label>
+                          <textarea
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            rows={3}
+                            value={site.storyText}
+                            onChange={(e) => patchSite({ storyText: e.target.value })}
+                          />
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {site.storyImageUrl ? (
+                            <img
+                              src={site.storyImageUrl}
+                              alt="Story preview"
+                              className="w-16 h-16 rounded-xl object-cover border border-[#161616]"
+                            />
+                          ) : null}
+                          <label className="pf-btn pf-btn-outline px-4 py-2 text-xs cursor-pointer">
+                            {websiteStoryProgress !== null ? `Uploading ${websiteStoryProgress}%` : "Upload Story Photo"}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={websiteStoryProgress !== null}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0]
+                                e.target.value = ""
+                                if (!file) return
+                                setWebsiteStoryProgress(0)
+                                try {
+                                  const uploaded = await uploadMediaWithR2Fallback(
+                                    file,
+                                    `websites/${site.subdomain || "event"}`,
+                                    (pct) => setWebsiteStoryProgress(pct)
+                                  )
+                                  patchSite({ storyImageUrl: uploaded.url })
+                                  triggerToast("Story photo uploaded")
+                                } catch (err) {
+                                  triggerToast(err instanceof Error ? err.message : "Upload failed")
+                                } finally {
+                                  setWebsiteStoryProgress(null)
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {websiteWizardStep === 4 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 5 · Venue &amp; Dress Code</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Final event details</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Add your venue address and dress code, then publish your website.
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="pf-label">Venue Address</label>
+                          <input
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            value={site.venueAddress}
+                            onChange={(e) => patchSite({ venueAddress: e.target.value })}
+                            placeholder="Eko Hotel & Suites, Victoria Island, Lagos"
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Dress Code</label>
+                          <input
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            value={site.dressCode}
+                            onChange={(e) => patchSite({ dressCode: e.target.value })}
+                            placeholder="Black Tie / Aso-Ebi"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+
+                  <div className="flex items-center justify-between pt-3 border-t border-[#E4E7EC]">
+                    <button
+                      type="button"
+                      disabled={websiteWizardStep === 0}
+                      onClick={() => setWebsiteWizardStep((s) => Math.max(0, s - 1))}
+                      className="pf-btn pf-btn-outline px-4 py-2 text-xs disabled:opacity-40"
+                    >
+                      <ArrowLeft size={14} /> Back
+                    </button>
+                    {websiteWizardStep < totalSteps - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setWebsiteWizardStep((s) => s + 1)}
+                        className="pf-btn pf-btn-primary px-6 py-2.5 text-xs"
+                      >
+                        Next <ArrowRight size={14} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          patchSite({ created: true })
+                          setWebsiteWizardOpen(false)
+                          setWebsiteWizardStep(0)
+                          triggerToast("Event website created!")
+                        }}
+                        className="pf-btn pf-btn-primary pf-cta-float px-6 py-2.5 text-xs"
+                      >
+                        <CheckCircle2 size={15} /> Publish Website
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        })()
+      ) : null}
+
+      {/* Full-Screen Interactive Digital Gallery Setup Wizard */}
+      {galleryWizardOpen && currentEvent ? (
+        (() => {
+          const theme = EVENT_WEBSITE_THEMES[currentEvent.cat] ?? EVENT_WEBSITE_THEMES.Wedding
+          const site = normalizeWebsiteConfig(currentEvent.website, {
+            name: currentEvent.name,
+            loc: currentEvent.loc,
+            headline: theme.defaultHeadline,
+            welcomeMessage: theme.defaultMessage,
+            dressCode: theme.defaultDressCode,
+            primaryColor: theme.bg,
+            accentColor: theme.accent,
+            schedule: theme.schedule,
+          })
+          const patchGallery = (patch: Partial<EventWebsiteConfig>) => {
+            updateCurrentEvent((ev) => ({
+              ...ev,
+              website: { ...site, ...patch },
+            }))
+          }
+          const totalSteps = 3
+          return (
+            <div className="fixed inset-0 z-50 bg-[#fdf4e8] flex flex-col overflow-y-auto pf-fade-in" role="dialog" aria-modal="true" aria-label="Create Digital Gallery">
+              <div className="sticky top-0 z-10 bg-[#161616] text-white px-5 py-3.5 border-b border-white/10">
+                <div className="max-w-2xl mx-auto flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setGalleryWizardOpen(false)}
+                    className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    aria-label="Close gallery setup"
+                  >
+                    <X size={16} />
+                  </button>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                      <span>Create Digital Gallery</span>
+                      <span className="text-[#ffadd9]">Step {galleryWizardStep + 1} of {totalSteps}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full bg-[#ffadd9] transition-all duration-300"
+                        style={{ width: `${((galleryWizardStep + 1) / totalSteps) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 flex items-center justify-center p-5">
+                <div className="pf-card max-w-xl w-full space-y-5 pf-fade-in">
+                  {galleryWizardStep === 0 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 1 · Gallery Details</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Name your digital gallery</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Customize your gallery title and shareable link slug.
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="pf-label">Gallery Title</label>
+                          <input
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            value={site.galleryTitle}
+                            onChange={(e) => patchGallery({ galleryTitle: e.target.value })}
+                            placeholder="e.g. Tola & Femi Digital Gallery"
+                          />
+                        </div>
+                        <div>
+                          <label className="pf-label">Gallery Link Slug</label>
+                          <div className="flex items-center rounded-xl border-[1.5px] border-[#cbd2df] bg-white overflow-hidden">
+                            <span className="px-3 py-2.5 bg-[#fdf4e8] border-r border-[#cbd2df] text-xs font-extrabold text-[#475467]">
+                              /g/
+                            </span>
+                            <input
+                              className="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-semibold text-[#161616] bg-transparent outline-none"
+                              value={site.subdomain}
+                              onChange={(e) => patchGallery({ subdomain: e.target.value })}
+                              placeholder="tola-and-femi"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {galleryWizardStep === 1 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 2 · Welcome &amp; Media</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Upload initial photos or videos</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Add a welcome prompt and upload starter photos or videos (optional).
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="pf-label">Guest Welcome Prompt</label>
+                          <textarea
+                            className="pf-input"
+                            style={{ marginBottom: 0 }}
+                            rows={2}
+                            value={site.galleryWelcome}
+                            onChange={(e) => patchGallery({ galleryWelcome: e.target.value })}
+                          />
+                        </div>
+                        <label className="pf-btn pf-btn-primary w-full cursor-pointer">
+                          <Camera size={15} /> {galleryUploadProgress !== null ? `Uploading ${galleryUploadProgress}%` : "Upload Photo or Video"}
+                          <input
+                            type="file"
+                            accept="image/*,video/*"
+                            className="hidden"
+                            disabled={galleryUploadProgress !== null}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0]
+                              e.target.value = ""
+                              if (!file) return
+                              setGalleryUploadProgress(0)
+                              try {
+                                const uploaded = await uploadMediaWithR2Fallback(
+                                  file,
+                                  `galleries/${site.subdomain || "event"}`,
+                                  (pct) => setGalleryUploadProgress(pct)
+                                )
+                                updateCurrentEvent((ev) => ({
+                                  ...ev,
+                                  galleryPhotos: [
+                                    ...(ev.galleryPhotos ?? []),
+                                    {
+                                      id: `gal_${Date.now()}`,
+                                      url: uploaded.url,
+                                      storageKey: uploaded.storageKey,
+                                      uploadedBy: site.coupleNames || "Host",
+                                      caption: uploaded.mediaType === "video" ? "Host video" : "Host upload",
+                                      date: isoDate(new Date()),
+                                    },
+                                  ],
+                                }))
+                                triggerToast("Media added to gallery")
+                              } catch (err) {
+                                triggerToast(err instanceof Error ? err.message : "Upload failed")
+                              } finally {
+                                setGalleryUploadProgress(null)
+                              }
+                            }}
+                          />
+                        </label>
+                        {galleryUploadProgress !== null ? (
+                          <div className="h-2 w-full rounded-full bg-[#fdf4e8] overflow-hidden border border-[#161616]/20">
+                            <div className="h-full bg-[#e0559f] transition-all duration-150" style={{ width: `${galleryUploadProgress}%` }} />
+                          </div>
+                        ) : null}
+                        {(currentEvent.galleryPhotos ?? []).length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            {(currentEvent.galleryPhotos ?? []).map((p) =>
+                              isVideoMedia(p.url) ? (
+                                <video key={p.id} src={p.url} muted playsInline className="w-14 h-14 rounded-xl object-cover border border-[#161616]" />
+                              ) : (
+                                <img key={p.id} src={p.url} alt={p.uploadedBy} className="w-14 h-14 rounded-xl object-cover border border-[#161616]" />
+                              )
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : null}
+
+                  {galleryWizardStep === 2 ? (
+                    <>
+                      <div>
+                        <span className="pf-chip pf-chip-pink mb-2">Step 3 · Launch</span>
+                        <h2 className="text-2xl font-extrabold text-[#161616]">Ready to launch your gallery</h2>
+                        <p className="text-xs text-[#475467] mt-1">
+                          Once created, you’ll get your printable QR code and shareable gallery URL immediately.
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-[#fdf4e8] border border-[#161616]/20 space-y-1.5 text-xs">
+                        <div><b>Title:</b> {site.galleryTitle}</div>
+                        <div><b>URL:</b> /g/{site.subdomain}</div>
+                        <div><b>Media items:</b> {(currentEvent.galleryPhotos ?? []).length + site.galleryUrls.length}</div>
+                      </div>
+                    </>
+                  ) : null}
+
+                  <div className="flex items-center justify-between pt-3 border-t border-[#E4E7EC]">
+                    <button
+                      type="button"
+                      disabled={galleryWizardStep === 0}
+                      onClick={() => setGalleryWizardStep((s) => Math.max(0, s - 1))}
+                      className="pf-btn pf-btn-outline px-4 py-2 text-xs disabled:opacity-40"
+                    >
+                      <ArrowLeft size={14} /> Back
+                    </button>
+                    {galleryWizardStep < totalSteps - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setGalleryWizardStep((s) => s + 1)}
+                        className="pf-btn pf-btn-primary px-6 py-2.5 text-xs"
+                      >
+                        Next <ArrowRight size={14} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          patchGallery({ galleryCreated: true })
+                          setGalleryWizardOpen(false)
+                          setGalleryWizardStep(0)
+                          setGalleryJustCreated(true)
+                          triggerToast("Digital gallery created!")
+                        }}
+                        className="pf-btn pf-btn-primary pf-cta-float px-6 py-2.5 text-xs"
+                      >
+                        <CheckCircle2 size={15} /> Create Digital Gallery
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        })()
       ) : null}
     </div>
   )
