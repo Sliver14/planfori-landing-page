@@ -31,7 +31,7 @@ export const users = pgTable("users", {
   providerAccountId: text("provider_account_id"),
   accountType: text("account_type").notNull().default("ind"),
   country: text("country").notNull().default("NG"),
-  plan: text("plan").notNull().default("starter"),
+  plan: text("plan").notNull().default("premium"),
   planStatus: text("plan_status").notNull().default("trialing"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   paystackReference: text("paystack_reference"),

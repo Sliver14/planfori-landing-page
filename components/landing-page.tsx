@@ -157,7 +157,7 @@ export default function LandingPage() {
   const [audience, setAudience] = useState("individual")
   const [country, setCountry] = useState("Nigeria")
   const [eventType, setEventType] = useState("")
-  const [selectedPlan, setSelectedPlan] = useState("starter")
+  const [selectedPlan, setSelectedPlan] = useState("premium")
   const [requestDetails, setRequestDetails] = useState("")
   const [formStatus, setFormStatus] = useState<"idle" | "sending" | "success" | "error">("idle")
   const [formMessage, setFormMessage] = useState("")
@@ -641,22 +641,6 @@ export default function LandingPage() {
               Start any plan free for 14 days. Zero commission on vendor bookings—cancel anytime.
             </p>
             <div className="lp-grid plans">
-              <div className="lp-plan">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-                  <h3>Starter</h3>
-                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$9<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
-                </div>
-                <p>14-day free trial · For focused planning</p>
-                <ul>
-                  <li>Event workspace &amp; countdown</li>
-                  <li>Smart budget &amp; expense tracking</li>
-                  <li>Tailored event checklist</li>
-                  <li>Progress dashboard</li>
-                </ul>
-                <Link className="lp-btn lp-btn-black" href="/auth?plan=starter">
-                  Start 14-day free trial
-                </Link>
-              </div>
               <div className="lp-plan hot">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
                   <h3>Premium</h3>
@@ -664,11 +648,11 @@ export default function LandingPage() {
                 </div>
                 <p>14-day free trial · Most popular</p>
                 <ul>
-                  <li>Everything in Starter</li>
-                  <li>Vendor &amp; payment tracking</li>
+                  <li>Up to 3 active events &amp; countdown</li>
+                  <li>Smart budget, expense &amp; vendor tracking</li>
+                  <li>Tailored checklist &amp; guest list</li>
                   <li>Custom event website &amp; RSVPs</li>
-                  <li>Gift registry &amp; souvenirs</li>
-                  <li>Dedicated QR digital gallery</li>
+                  <li>Gift registry, souvenirs &amp; QR digital gallery</li>
                 </ul>
                 <Link className="lp-btn pf-cta-float" href="/auth?plan=premium">
                   Start 14-day free trial
@@ -682,6 +666,7 @@ export default function LandingPage() {
                 <p>14-day free trial · Priority support</p>
                 <ul>
                   <li>Everything in Premium</li>
+                  <li>Up to 10 events &amp; unlimited guests</li>
                   <li>Dedicated planning coordination</li>
                   <li>Priority onboarding &amp; setup</li>
                 </ul>
@@ -689,15 +674,14 @@ export default function LandingPage() {
                   Start 14-day free trial
                 </Link>
               </div>
-            </div>
-            <div className="lp-duo">
               <div className="lp-plan">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
                   <h3>Planners</h3>
-                  <strong style={{ fontSize: 22, fontWeight: 900 }}>$49<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$49<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
                 </div>
+                <p>14-day free trial · Agencies &amp; pros</p>
                 <ul>
-                  <li>14-day free trial included</li>
+                  <li>Everything in Premium</li>
                   <li>Unlimited client workspaces</li>
                   <li>Team tasks &amp; client reporting</li>
                 </ul>
@@ -705,17 +689,19 @@ export default function LandingPage() {
                   Start 14-day free trial
                 </Link>
               </div>
+            </div>
+            <div className="lp-duo" style={{ gridTemplateColumns: "1fr" }}>
               <div className="lp-plan">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
                   <h3>Vendors</h3>
                   <strong style={{ fontSize: 22, fontWeight: 900 }}>Free</strong>
                 </div>
                 <ul>
-                  <li>Business profile &amp; portfolio</li>
-                  <li>Direct enquiry &amp; quote tools</li>
-                  <li>Optional promoted listings</li>
+                  <li>Business profile &amp; portfolio (photos &amp; videos)</li>
+                  <li>Souvenir catalog &amp; client ratings</li>
+                  <li>Direct enquiry &amp; quote tools from planners &amp; hosts</li>
                 </ul>
-                <Link className="lp-btn lp-btn-black" href="/vendor/auth">
+                <Link className="lp-btn lp-btn-black" href="/vendor">
                   Get started free
                 </Link>
               </div>
@@ -879,7 +865,7 @@ export default function LandingPage() {
                   >
                     <option value="concierge">Concierge ($59/mo)</option>
                     <option value="premium">Premium ($24/mo)</option>
-                    <option value="starter">Starter ($9/mo)</option>
+                    <option value="planners">Planners ($49/mo)</option>
                     <option value="not_sure">Custom / Not sure</option>
                   </select>
                 </div>

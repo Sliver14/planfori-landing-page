@@ -23,7 +23,7 @@ export async function GET() {
       return NextResponse.json({
         authenticated: false,
         user: null,
-        entitlements: resolvePlanEntitlements({ plan: "starter", planStatus: "trialing" }),
+        entitlements: resolvePlanEntitlements({ plan: "premium", planStatus: "trialing" }),
         providers,
       })
     }
@@ -39,7 +39,7 @@ export async function GET() {
     return NextResponse.json({
       authenticated: false,
       user: null,
-      entitlements: resolvePlanEntitlements({ plan: "starter", planStatus: "trialing" }),
+      entitlements: resolvePlanEntitlements({ plan: "premium", planStatus: "trialing" }),
       providers,
     })
   }

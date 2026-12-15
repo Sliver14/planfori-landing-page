@@ -8,7 +8,7 @@ export const runtime = "nodejs"
 export async function GET(request: Request) {
   const origin = getRequestOrigin(request)
   const { searchParams } = new URL(request.url)
-  const plan = normalizePlanKey(searchParams.get("plan") || "starter")
+  const plan = normalizePlanKey(searchParams.get("plan") || "premium")
   const role = searchParams.get("role") === "vendor" ? "vendor" : "ind"
   const authPath = role === "vendor" ? "/vendor/auth" : "/auth"
 

@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   const rawState = jar.get("pf_oauth_state")?.value
 
   let expectedState = ""
-  let requestedPlan = "starter"
+  let requestedPlan = "premium"
   let requestedRole: "vendor" | "ind" = "ind"
   try {
     const parsed = JSON.parse(rawState || "{}") as {
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       role?: string
     }
     expectedState = parsed.state || ""
-    requestedPlan = parsed.plan || "starter"
+    requestedPlan = parsed.plan || "premium"
     if (parsed.role === "vendor") requestedRole = "vendor"
   } catch {
     expectedState = ""

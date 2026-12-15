@@ -24,7 +24,7 @@ export interface PlanDefinition {
   highlights: string[]
 }
 
-export const PLAN_ORDER: PlanKey[] = ["starter", "premium", "concierge", "planners"]
+export const PLAN_ORDER: PlanKey[] = ["premium", "concierge", "planners"]
 
 export const PLANS: Record<PlanKey, PlanDefinition> = {
   starter: {
@@ -132,11 +132,10 @@ export const PLANS: Record<PlanKey, PlanDefinition> = {
 export function normalizePlanKey(raw?: string | null, accountType?: string | null): PlanKey {
   if (accountType === "vendor") return "vendor_free"
   const k = (raw || "").toLowerCase().trim()
-  if (k === "started") return "starter"
-  if (k === "premium" || k === "concierge" || k === "planners" || k === "starter") {
+  if (k === "concierge" || k === "planners" || k === "premium") {
     return k
   }
-  return "starter"
+  return "premium"
 }
 
 export interface PlanEntitlements {
@@ -197,8 +196,8 @@ export function resolvePlanEntitlements(input: {
       status: "expired",
       trialDaysLeft: 0,
       isTrialExpired: true,
-      effectivePlanKey: "starter",
-      effectiveDefinition: PLANS.starter,
+      effectivePlanKey: "premium",
+      effectiveDefinition: PLANS.premium,
     }
   }
 
@@ -223,14 +222,5 @@ export function canAccessFeature(entitlements: PlanEntitlements, feature: Featur
 export function requiredPlanForFeature(feature: FeatureKey): PlanKey {
   if (feature === "conciergeSupport") return "concierge"
   if (feature === "multiClient") return "planners"
-  if (
-    feature === "vendors" ||
-    feature === "website" ||
-    feature === "gifts" ||
-    feature === "souvenirs" ||
-    feature === "gallery"
-  ) {
-    return "premium"
-  }
-  return "starter"
+  return "premium"
 }
