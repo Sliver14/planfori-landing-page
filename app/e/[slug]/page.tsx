@@ -4,7 +4,8 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import {
-  Camera,
+  ArrowUpRight,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -14,17 +15,14 @@ import {
   Gift,
   Heart,
   Hotel,
+  Image as ImageIcon,
   MapPin,
+  Menu,
   Shirt,
-  Sparkles,
   Wallet,
+  X,
 } from "lucide-react"
 import { EventCountdown } from "@/components/event-countdown"
-import {
-  BotanicalCorner,
-  RuleHeading,
-  WaxSealEnvelope,
-} from "@/components/wedding-stationery"
 import {
   EventWebsiteConfig,
   normalizeWebsiteConfig,
@@ -58,14 +56,6 @@ interface GiftContribution {
   date: string
 }
 
-interface GalleryPhoto {
-  id: string
-  url: string
-  caption?: string
-  uploadedBy: string
-  createdAt: string
-}
-
 interface StoredEvent {
   id?: string
   slug?: string
@@ -79,8 +69,20 @@ interface StoredEvent {
   registry: RegistryItem[]
   giftAccount?: { bankName: string; accountNumber: string; accountName: string }
   giftContributions?: GiftContribution[]
-  gallery?: GalleryPhoto[]
   website?: Partial<EventWebsiteConfig>
+}
+
+const STOCK_PLACEHOLDER_PATHS = new Set([
+  "/celebration-editorial.png",
+  "/partyhub-matching.png",
+  "/partyhub-discovery.png",
+  "/partyhub-profile.png",
+])
+
+function resolveUploadedImage(url?: string | null): string {
+  const clean = (url || "").trim()
+  if (!clean || STOCK_PLACEHOLDER_PATHS.has(clean)) return ""
+  return clean
 }
 
 const FALLBACK_EVENT: StoredEvent = {
@@ -98,14 +100,12 @@ const FALLBACK_EVENT: StoredEvent = {
       id: "reg_1",
       name: "Honeymoon Flight & Villa",
       price: 600000,
-      imageUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80",
       note: "Help us kick off our first week together by the coast.",
     },
     {
       id: "reg_2",
       name: "Espresso & Brunch Bar",
       price: 250000,
-      imageUrl: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=600&q=80",
       note: "For slow Sunday mornings in our new home.",
     },
   ],
@@ -115,31 +115,18 @@ const FALLBACK_EVENT: StoredEvent = {
     accountName: "Amara & Tunde Celebration",
   },
   giftContributions: [],
-  gallery: [],
   website: {
     coupleNames: "Amara & Tunde",
-    headline: "We're getting married — celebrate with us",
-    primaryColor: "#ad7562",
-    accentColor: "#c4a05a",
-    surfaceColor: "#f6f1e3",
-    inkColor: "#1f1b18",
+    headline: "Join us as we celebrate this new chapter together.",
+    primaryColor: "#1c1917",
+    accentColor: "#a8a29e",
+    surfaceColor: "#fafaf9",
+    inkColor: "#1c1917",
     heroLayout: "editorial",
-    headFont: "DM Serif Display",
-    bodyFont: "DM Sans",
+    headFont: "Cormorant Garamond",
+    bodyFont: "Plus Jakarta Sans",
   },
 }
-
-const DEFAULT_HERO_PHOTO =
-  "https://images.unsplash.com/photo-1519741497674-611481863552?w=1100&q=80"
-const DEFAULT_STORY_PHOTO =
-  "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?w=900&q=80"
-const DEFAULT_MOSAIC_PHOTOS = [
-  "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?w=700&q=80",
-  "https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=700&q=80",
-  "https://images.unsplash.com/photo-1529634806980-85c3dd6d34ac?w=700&q=80",
-  "https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?w=700&q=80",
-  "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?w=700&q=80",
-]
 
 function formatPrettyDate(raw: string): string {
   if (!raw) return "Date to be announced"
@@ -153,25 +140,51 @@ function formatPrettyDate(raw: string): string {
   })
 }
 
-function getCoupleInitials(names: string): string {
-  const parts = names
-    .split(/&|and|\+/i)
-    .map((s) => s.trim())
-    .filter(Boolean)
-  if (parts.length >= 2) {
-    return `${parts[0][0] || "A"}&${parts[1][0] || "T"}`.toUpperCase()
-  }
-  return names.slice(0, 2).toUpperCase() || "A&T"
+function formatShortDate(raw: string): string {
+  if (!raw) return "TBD"
+  const parsed = new Date(raw)
+  if (Number.isNaN(parsed.getTime())) return raw
+  return parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })
 }
 
-function SparkleAccent({ color = "#43b5c4", size = 18 }: { color?: string; size?: number }) {
+function getContrastText(hex: string): string {
+  const clean = hex.replace("#", "").trim()
+  if (clean.length !== 3 && clean.length !== 6) return "#ffffff"
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean
+  const r = parseInt(full.slice(0, 2), 16)
+  const g = parseInt(full.slice(2, 4), 16)
+  const b = parseInt(full.slice(4, 6), 16)
+  if ([r, g, b].some((n) => Number.isNaN(n))) return "#ffffff"
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return luminance > 0.62 ? "#1c1917" : "#ffffff"
+}
+
+function ImagePlaceholder({
+  label = "Upload photo",
+  className = "",
+  iconSize = 32,
+}: {
+  label?: string
+  className?: string
+  iconSize?: number
+}) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-        fill={color}
-      />
-    </svg>
+    <div
+      className={`flex flex-col items-center justify-center gap-2.5 bg-stone-100 text-stone-400 border border-dashed border-stone-300 ${className}`}
+      role="img"
+      aria-label={label}
+    >
+      <div className="w-12 h-12 rounded-2xl bg-white border border-stone-200 flex items-center justify-center shadow-xs">
+        <ImageIcon size={iconSize} className="text-stone-400" strokeWidth={1.5} />
+      </div>
+      <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-stone-400">
+        {label}
+      </span>
+    </div>
   )
 }
 
@@ -183,6 +196,7 @@ export default function PublicEventWebsitePage() {
   const [eventData, setEventData] = useState<StoredEvent>(FALLBACK_EVENT)
   const [country, setCountry] = useState<"NG" | "GH">("NG")
   const [toast, setToast] = useState<string | null>(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   // Guest RSVP form state
   const [rsvpName, setRsvpName] = useState("")
@@ -277,11 +291,11 @@ export default function PublicEventWebsitePage() {
       normalizeWebsiteConfig(eventData.website, {
         name: eventData.name,
         loc: eventData.loc || "Victoria Island, Lagos",
-        headline: "Celebrate with us",
+        headline: "Celebrate this special day with us",
         welcomeMessage: "We are thrilled to share this special day with you.",
-        dressCode: "Classic Formal & Gold Accents",
-        primaryColor: "#ad7562",
-        accentColor: "#c4a05a",
+        dressCode: "Classic Formal & Neutral Tones",
+        primaryColor: "#1c1917",
+        accentColor: "#a8a29e",
         schedule: [
           ["11:00 AM", "Ceremony & Vows"],
           ["1:30 PM", "Cocktail Hour & Portraits"],
@@ -292,28 +306,20 @@ export default function PublicEventWebsitePage() {
   )
 
   const sym = country === "GH" ? "₵" : "₦"
-  const radiusPx = `${site.radius}px`
+  const radiusPx = `${Math.min(24, Math.max(4, site.radius))}px`
+  const primaryText = getContrastText(site.primaryColor)
   const contributions = eventData.giftContributions ?? []
-  const galleryPhotos = eventData.gallery ?? []
-  const heroPhoto = site.heroImageUrl || DEFAULT_HERO_PHOTO
-  const storyPhoto = site.storyImageUrl || DEFAULT_STORY_PHOTO
+  const heroPhoto = resolveUploadedImage(site.heroImageUrl)
+  const storyPhoto = resolveUploadedImage(site.storyImageUrl)
 
   const enabledSections = useMemo(
-    () => site.sections.filter(([, enabled]) => enabled).map(([key]) => key),
+    () =>
+      site.sections
+        .filter(([key, enabled]) => enabled && key !== "gallery" && key !== "invitation")
+        .map(([key]) => key),
     [site.sections],
   )
   const hasSection = (k: WebsiteSectionKey) => enabledSections.includes(k)
-
-  const mosaicPhotos = useMemo(() => {
-    const fromGallery = galleryPhotos.map((p) => p.url)
-    const combined = [...fromGallery, ...site.galleryUrls, ...DEFAULT_MOSAIC_PHOTOS]
-    const unique: string[] = []
-    for (const u of combined) {
-      if (u && !unique.includes(u)) unique.push(u)
-      if (unique.length >= 6) break
-    }
-    return unique
-  }, [galleryPhotos, site.galleryUrls])
 
   const persistUpdate = (updated: StoredEvent) => {
     setEventData(updated)
@@ -333,6 +339,7 @@ export default function PublicEventWebsitePage() {
 
   const navItems: { key: WebsiteSectionKey; label: string; href: string }[] = [
     hasSection("story") ? { key: "story", label: "Story", href: "#story-s" } : null,
+    hasSection("venue") ? { key: "venue", label: "Venue", href: "#venue-s" } : null,
     hasSection("schedule") ? { key: "schedule", label: "Schedule", href: "#schedule-s" } : null,
     hasSection("gifts") ? { key: "gifts", label: "Gifts", href: "#gifts-s" } : null,
     hasSection("faq") ? { key: "faq", label: "FAQ", href: "#faq-s" } : null,
@@ -340,12 +347,11 @@ export default function PublicEventWebsitePage() {
 
   const fontHref = useMemo(() => {
     const families = new Set<string>([
-      "DM Serif Display",
-      "Montserrat:wght@400;500;600;700",
+      "Cormorant Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400",
+      "Playfair Display:wght@400;500;600;700",
+      "Plus Jakarta Sans:wght@400;500;600;700;800",
+      "Inter:wght@400;500;600;700",
       "Great Vibes",
-      "Cormorant Garamond:wght@500;700",
-      "Playfair Display:wght@500;700",
-      "DM Sans:wght@400;500;700",
     ])
     const allFonts = [...WEBSITE_FONTS.script, ...WEBSITE_FONTS.head, ...WEBSITE_FONTS.body]
     for (const family of allFonts) {
@@ -354,134 +360,75 @@ export default function PublicEventWebsitePage() {
       }
     }
     const paramsStr = Array.from(families)
-      .map((f) => `family=${encodeURIComponent(f).replace(/%3A/g, ":")}`)
+      .map((f) => `family=${encodeURIComponent(f).replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%3B/g, "@")}`)
       .join("&")
     return `https://fonts.googleapis.com/css2?${paramsStr}&display=swap`
   }, [site.scriptFont, site.headFont, site.bodyFont])
 
   const renderSection = (sec: WebsiteSectionKey) => {
     switch (sec) {
-      case "invitation":
-        if (!site.envelope) return null
-        return (
-          <section
-            key="invitation"
-            id="invitation-s"
-            className="py-14 sm:py-20 px-4 sm:px-6 bg-white border-b border-[#eadfd4]"
-          >
-            <div className="max-w-4xl mx-auto text-center space-y-6">
-              <div>
-                <p
-                  className="text-[11px] font-bold uppercase tracking-[0.26em] mb-1"
-                  style={{ color: site.primaryColor }}
-                >
-                  {guestParam ? `Dear ${guestParam},` : "You are warmly invited"}
-                </p>
-                <h2
-                  className="text-3xl sm:text-5xl"
-                  style={{ fontFamily: `'${site.scriptFont}', cursive`, color: site.primaryColor }}
-                >
-                  Your Digital Invitation
-                </h2>
-              </div>
-
-              <WaxSealEnvelope
-                coupleNames={site.coupleNames}
-                initials={getCoupleInitials(site.coupleNames)}
-                families={site.families}
-                inviteText={site.inviteText}
-                dateText={formatPrettyDate(eventData.date)}
-                venueAddress={site.venueAddress}
-                guestName={guestParam || undefined}
-                primaryColor={site.primaryColor}
-                accentColor={site.accentColor}
-                scriptFont={site.scriptFont}
-                headFont={site.headFont}
-                radiusPx={radiusPx}
-                showFlorals={site.showFlorals}
-              />
-            </div>
-          </section>
-        )
-
       case "story":
         return (
           <section
             key="story"
             id="story-s"
-            className="py-16 sm:py-24 px-4 sm:px-6 bg-white relative overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 bg-white border-b border-stone-200"
           >
-            <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-10 lg:gap-14 items-center">
-              {/* Left framed editorial photo */}
-              <div className="relative">
-                <div className="bg-white p-3 sm:p-4 shadow-2xl border border-[#eadfd4] rotate-[-1.5deg] relative z-10">
-                  <img
-                    src={storyPhoto}
-                    alt={site.coupleNames}
-                    className="w-full h-72 sm:h-96 object-cover"
-                  />
-                </div>
+            <div className="max-w-6xl mx-auto grid md:grid-cols-12 gap-10 lg:gap-16 items-center">
+              <div className="md:col-span-5">
                 <div
-                  className="hidden sm:block absolute -inset-3 border pointer-events-none rotate-[1.2deg]"
-                  style={{ borderColor: site.accentColor }}
-                />
-                {site.showFlorals ? (
-                  <BotanicalCorner
-                    primaryColor={site.primaryColor}
-                    accentColor={site.accentColor}
-                    position="bottom-left"
-                    className="w-24 h-24 absolute -bottom-6 -left-6 z-20 opacity-90"
-                  />
-                ) : null}
+                  className="overflow-hidden border border-stone-200 bg-stone-50 shadow-sm aspect-[4/5]"
+                  style={{ borderRadius: radiusPx }}
+                >
+                  {storyPhoto ? (
+                    <img
+                      src={storyPhoto}
+                      alt={site.coupleNames}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImagePlaceholder label="Story Photo" className="w-full h-full border-0" iconSize={30} />
+                  )}
+                </div>
               </div>
 
-              {/* Right editorial story copy + milestones */}
-              <div className="space-y-5 relative">
-                <div className="hidden sm:flex items-center gap-2 justify-end opacity-80">
-                  <SparkleAccent color="#43b5c4" size={20} />
-                  <SparkleAccent color="#d989b5" size={13} />
-                </div>
-                <div>
-                  <span
-                    className="text-xs font-bold uppercase tracking-[0.22em]"
-                    style={{ color: site.primaryColor }}
-                  >
+              <div className="md:col-span-7 space-y-6">
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                     Our Story
-                  </span>
+                  </p>
                   <h2
-                    className="text-3xl sm:text-5xl mt-1 leading-tight"
-                    style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                    className="text-3xl sm:text-5xl font-medium tracking-tight text-stone-900 leading-[1.08]"
+                    style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                   >
                     {site.storyTitle}
                   </h2>
                 </div>
-                <p className="text-sm sm:text-base text-[#5c534c] leading-relaxed">
+
+                <p className="text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
                   {site.storyText}
                 </p>
 
-                <div className="space-y-3 pt-2">
+                <div className="grid sm:grid-cols-3 gap-3 pt-2">
                   {site.storyCards.map((sc, idx) => (
                     <div
                       key={idx}
-                      className="flex items-start gap-3 p-3.5 rounded-xl bg-[#faf6f0] border border-[#eadfd4]"
+                      className="p-4 sm:p-5 bg-stone-50 border border-stone-200/80 space-y-1.5"
+                      style={{ borderRadius: radiusPx }}
                     >
                       <span
-                        className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white"
-                        style={{ background: site.primaryColor }}
+                        className="text-[10px] font-bold uppercase tracking-[0.2em]"
+                        style={{ color: site.primaryColor }}
                       >
-                        <Check size={13} />
+                        0{idx + 1}
                       </span>
-                      <div>
-                        <div
-                          className="text-sm font-bold"
-                          style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
-                        >
-                          {sc.title}
-                        </div>
-                        <p className="text-xs sm:text-sm text-[#5c534c] mt-0.5 leading-relaxed">
-                          {sc.text}
-                        </p>
-                      </div>
+                      <h3
+                        className="text-base font-semibold text-stone-900 leading-snug"
+                        style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
+                      >
+                        {sc.title}
+                      </h3>
+                      <p className="text-xs text-stone-500 leading-relaxed">{sc.text}</p>
                     </div>
                   ))}
                 </div>
@@ -495,93 +442,108 @@ export default function PublicEventWebsitePage() {
           <section
             key="venue"
             id="venue-s"
-            className="py-14 sm:py-20 px-4 sm:px-6"
-            style={{ background: "#f3e9df" }}
+            className="py-16 sm:py-24 px-4 sm:px-6 bg-stone-50 border-b border-stone-200"
           >
             <div className="max-w-5xl mx-auto space-y-10">
-              {/* 3-tile pastel quick details strip (Wedding Central style) */}
+              <div className="text-center space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
+                  The Details
+                </p>
+                <h2
+                  className="text-3xl sm:text-5xl font-medium text-stone-900"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
+                >
+                  When &amp; Where
+                </h2>
+              </div>
+
               <div className="grid sm:grid-cols-3 gap-4">
                 <a
                   href="#schedule-s"
-                  className="p-6 sm:p-8 text-center transition-transform hover:-translate-y-1 border border-black/5 shadow-sm"
-                  style={{ background: "#fff4e6", borderRadius: radiusPx }}
+                  className="group p-6 sm:p-7 bg-white border border-stone-200 hover:border-stone-400 transition-colors text-center space-y-2"
+                  style={{ borderRadius: radiusPx }}
                 >
-                  <span className="text-[11px] uppercase tracking-[0.22em] text-[#7a6d62] block mb-1.5">
-                    Save the Date
-                  </span>
-                  <div
-                    className="text-xl sm:text-2xl font-bold text-[#1f1b18]"
-                    style={{ fontFamily: `'${site.headFont}', serif` }}
-                  >
-                    {formatPrettyDate(eventData.date).split(",")[0]}
+                  <div className="w-10 h-10 rounded-full bg-stone-100 border border-stone-200 flex items-center justify-center mx-auto text-stone-700">
+                    <Calendar size={17} />
                   </div>
-                  <div className="text-xs text-[#5c534c] mt-1">{formatPrettyDate(eventData.date)}</div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-500">
+                    Date
+                  </p>
+                  <div
+                    className="text-xl font-semibold text-stone-900"
+                    style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
+                  >
+                    {formatShortDate(eventData.date)}
+                  </div>
+                  <p className="text-xs text-stone-500">{formatPrettyDate(eventData.date).split(",")[0]}</p>
                 </a>
 
                 <a
                   href="#venue-card"
-                  className="p-6 sm:p-8 text-center transition-transform hover:-translate-y-1 border border-black/5 shadow-sm"
-                  style={{ background: "#fefee2", borderRadius: radiusPx }}
+                  className="group p-6 sm:p-7 bg-white border border-stone-200 hover:border-stone-400 transition-colors text-center space-y-2"
+                  style={{ borderRadius: radiusPx }}
                 >
-                  <span className="text-[11px] uppercase tracking-[0.22em] text-[#7a6d62] block mb-1.5">
-                    Ceremony &amp; Reception
-                  </span>
-                  <div
-                    className="text-xl sm:text-2xl font-bold text-[#1f1b18]"
-                    style={{ fontFamily: `'${site.headFont}', serif` }}
-                  >
-                    Venue &amp; Directions
+                  <div className="w-10 h-10 rounded-full bg-stone-100 border border-stone-200 flex items-center justify-center mx-auto text-stone-700">
+                    <MapPin size={17} />
                   </div>
-                  <div className="text-xs text-[#5c534c] mt-1">{site.venueAddress}</div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-500">
+                    Location
+                  </p>
+                  <div
+                    className="text-xl font-semibold text-stone-900 line-clamp-1"
+                    style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
+                  >
+                    {site.venueAddress.split(",")[0] || "Event Venue"}
+                  </div>
+                  <p className="text-xs text-stone-500 line-clamp-1">{site.venueAddress}</p>
                 </a>
 
                 <a
                   href="#gifts-s"
-                  className="p-6 sm:p-8 text-center transition-transform hover:-translate-y-1 border border-black/5 shadow-sm"
-                  style={{ background: "#effde9", borderRadius: radiusPx }}
+                  className="group p-6 sm:p-7 bg-white border border-stone-200 hover:border-stone-400 transition-colors text-center space-y-2"
+                  style={{ borderRadius: radiusPx }}
                 >
-                  <span className="text-[11px] uppercase tracking-[0.22em] text-[#7a6d62] block mb-1.5">
-                    Gift Registry
-                  </span>
+                  <div className="w-10 h-10 rounded-full bg-stone-100 border border-stone-200 flex items-center justify-center mx-auto text-stone-700">
+                    <Gift size={17} />
+                  </div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-500">
+                    Registry
+                  </p>
                   <div
-                    className="text-xl sm:text-2xl font-bold text-[#1f1b18]"
-                    style={{ fontFamily: `'${site.headFont}', serif` }}
+                    className="text-xl font-semibold text-stone-900"
+                    style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                   >
                     Wishes &amp; Gifts
                   </div>
-                  <div className="text-xs text-[#5c534c] mt-1">
-                    {eventData.registry.length} curated items &amp; direct transfer
-                  </div>
+                  <p className="text-xs text-stone-500">
+                    {eventData.registry.length} wishlist item{eventData.registry.length === 1 ? "" : "s"} &amp; transfer
+                  </p>
                 </a>
               </div>
 
-              {/* Venue Detail Card */}
               <div
                 id="venue-card"
-                className="bg-white p-7 sm:p-10 shadow-md border border-[#eadfd4] text-center max-w-2xl mx-auto"
+                className="bg-white p-7 sm:p-10 border border-stone-200 text-center max-w-2xl mx-auto space-y-4"
                 style={{ borderRadius: radiusPx }}
               >
-                <div
-                  className="w-11 h-11 rounded-full mx-auto mb-3 flex items-center justify-center text-white"
-                  style={{ background: site.primaryColor }}
-                >
+                <div className="w-11 h-11 rounded-full mx-auto flex items-center justify-center bg-stone-100 border border-stone-200 text-stone-800">
                   <MapPin size={18} />
                 </div>
                 <h3
-                  className="text-2xl sm:text-3xl font-bold mb-1"
-                  style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                  className="text-2xl sm:text-3xl font-medium text-stone-900"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                 >
                   Celebration Venue
                 </h3>
-                <p className="text-sm text-[#5c534c] mb-5">{site.venueAddress}</p>
+                <p className="text-sm text-stone-600">{site.venueAddress}</p>
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(site.venueAddress)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider text-white transition-transform hover:-translate-y-0.5"
-                  style={{ background: site.primaryColor }}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-semibold uppercase tracking-wider transition-opacity hover:opacity-90"
+                  style={{ background: site.primaryColor, color: primaryText }}
                 >
-                  <MapPin size={14} /> Open in Google Maps
+                  <MapPin size={14} /> Open in Google Maps <ArrowUpRight size={13} />
                 </a>
               </div>
             </div>
@@ -590,37 +552,36 @@ export default function PublicEventWebsitePage() {
 
       case "schedule":
         return (
-          <section key="schedule" id="schedule-s" className="py-16 sm:py-20 px-4 sm:px-6 bg-white">
-            <div className="max-w-3xl mx-auto">
-              <RuleHeading
-                title="Order of the Day"
-                scriptFont={site.scriptFont}
-                primaryColor={site.primaryColor}
-                kicker="Schedule & Timing"
-              />
-              <div
-                className="mt-8 pl-6 sm:pl-8 space-y-6 text-left"
-                style={{ borderLeft: `2px solid ${site.accentColor}` }}
-              >
+          <section
+            key="schedule"
+            id="schedule-s"
+            className="py-16 sm:py-24 px-4 sm:px-6 bg-white border-b border-stone-200"
+          >
+            <div className="max-w-3xl mx-auto space-y-10">
+              <div className="text-center space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
+                  Schedule &amp; Timing
+                </p>
+                <h2
+                  className="text-3xl sm:text-5xl font-medium text-stone-900"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
+                >
+                  Order of the Day
+                </h2>
+              </div>
+
+              <div className="divide-y divide-stone-200 border-t border-b border-stone-200">
                 {site.schedule.map(([time, title], idx) => (
                   <div
                     key={idx}
-                    className="relative bg-[#faf6f0] p-4 sm:p-5 border border-[#eadfd4] flex flex-wrap items-center gap-3"
-                    style={{ borderRadius: radiusPx }}
+                    className="py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-8"
                   >
-                    <span
-                      className="absolute -left-[33px] sm:-left-[41px] top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full"
-                      style={{ background: "#ffffff", border: `3px solid ${site.primaryColor}` }}
-                    />
-                    <span
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold text-white"
-                      style={{ background: site.primaryColor }}
-                    >
-                      <Clock size={12} /> {time}
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-stone-500 sm:w-36 shrink-0">
+                      <Clock size={13} className="text-stone-400" /> {time}
                     </span>
                     <h3
-                      className="text-base sm:text-lg font-bold text-[#1f1b18]"
-                      style={{ fontFamily: `'${site.headFont}', serif` }}
+                      className="text-xl sm:text-2xl font-medium text-stone-900"
+                      style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                     >
                       {title}
                     </h3>
@@ -636,21 +597,17 @@ export default function PublicEventWebsitePage() {
           <section
             key="countdown"
             id="countdown-s"
-            className="py-12 px-4 sm:px-6"
-            style={{ background: "#faf6f0" }}
+            className="py-14 sm:py-16 px-4 sm:px-6 bg-stone-50 border-b border-stone-200"
           >
             <div className="max-w-2xl mx-auto text-center space-y-4">
-              <span
-                className="text-xs font-bold uppercase tracking-[0.24em]"
-                style={{ color: site.primaryColor }}
-              >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                 Counting the days
-              </span>
+              </p>
               <h2
-                className="text-3xl sm:text-4xl"
-                style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                className="text-3xl sm:text-4xl font-medium text-stone-900"
+                style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
               >
-                Until We Say &ldquo;I Do&rdquo;
+                Until We Celebrate
               </h2>
               <div className="pt-2">
                 <EventCountdown dateStr={eventData.date} accentColor={site.primaryColor} />
@@ -661,38 +618,38 @@ export default function PublicEventWebsitePage() {
 
       case "dress":
         return (
-          <section key="dress" id="dress-s" className="py-14 px-4 sm:px-6 bg-white">
+          <section
+            key="dress"
+            id="dress-s"
+            className="py-16 sm:py-20 px-4 sm:px-6 bg-white border-b border-stone-200"
+          >
             <div className="max-w-4xl mx-auto text-center space-y-6">
-              <div
-                className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.24em]"
-                style={{ color: site.primaryColor }}
-              >
+              <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                 <Shirt size={14} /> Dress Code &amp; Palette
               </div>
               <h2
-                className="text-3xl sm:text-4xl"
-                style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                className="text-3xl sm:text-4xl font-medium text-stone-900"
+                style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
               >
                 {site.dressCode}
               </h2>
-              <div className="flex flex-wrap justify-center gap-4 pt-2">
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
                 {site.swatches.map((sw, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#faf6f0] border border-[#eadfd4] px-4 py-3 flex items-center gap-3"
-                    style={{ borderRadius: radiusPx }}
+                    className="bg-stone-50 border border-stone-200 px-4 py-2.5 flex items-center gap-3 rounded-full"
                   >
                     <span
-                      className="w-7 h-7 rounded-full border border-black/15 shadow-inner"
+                      className="w-5 h-5 rounded-full border border-stone-300"
                       style={{ background: sw.color }}
                     />
-                    <span className="text-xs font-bold text-[#1f1b18]">{sw.name}</span>
+                    <span className="text-xs font-medium text-stone-800">{sw.name}</span>
                   </div>
                 ))}
               </div>
               {site.asoebi ? (
-                <p className="text-xs font-semibold text-[#5c534c]">
-                  Aso-Ebi Note: <span className="text-[#1f1b18]">{site.asoebi}</span>
+                <p className="text-xs sm:text-sm text-stone-500 max-w-lg mx-auto">
+                  <span className="font-semibold text-stone-700">Note:</span> {site.asoebi}
                 </p>
               ) : null}
             </div>
@@ -704,55 +661,47 @@ export default function PublicEventWebsitePage() {
           <section
             key="stay"
             id="stay-s"
-            className="py-14 px-4 sm:px-6"
-            style={{ background: "#f3e9df" }}
+            className="py-16 sm:py-20 px-4 sm:px-6 bg-stone-50 border-b border-stone-200"
           >
-            <div className="max-w-5xl mx-auto">
-              <div className="text-center mb-8">
-                <span
-                  className="text-xs font-bold uppercase tracking-[0.24em]"
-                  style={{ color: site.primaryColor }}
-                >
+            <div className="max-w-5xl mx-auto space-y-8">
+              <div className="text-center space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                   Accommodations
-                </span>
+                </p>
                 <h2
-                  className="text-3xl sm:text-4xl mt-1"
-                  style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                  className="text-3xl sm:text-4xl font-medium text-stone-900"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                 >
                   Travel &amp; Stays
                 </h2>
               </div>
-              <div className="grid sm:grid-cols-2 gap-5">
+              <div className="grid sm:grid-cols-2 gap-4">
                 {site.stayOptions.map((st, idx) => (
                   <div
                     key={idx}
-                    className="bg-white p-6 border border-[#eadfd4] shadow-sm flex flex-col justify-between gap-4"
+                    className="bg-white p-6 border border-stone-200 flex flex-col justify-between gap-4"
                     style={{ borderRadius: radiusPx }}
                   >
-                    <div>
-                      <div
-                        className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-1.5"
-                        style={{ color: site.primaryColor }}
-                      >
-                        <Hotel size={14} /> Partner Stay
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                        <Hotel size={14} /> Recommended Stay
                       </div>
                       <h3
-                        className="text-xl font-bold text-[#1f1b18]"
-                        style={{ fontFamily: `'${site.headFont}', serif` }}
+                        className="text-xl font-semibold text-stone-900"
+                        style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                       >
                         {st.name}
                       </h3>
-                      <p className="text-sm text-[#5c534c] mt-1">{st.text}</p>
+                      <p className="text-sm text-stone-600">{st.text}</p>
                     </div>
                     {st.link ? (
                       <a
                         href={st.link}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider"
-                        style={{ color: site.primaryColor }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-stone-900 hover:underline"
                       >
-                        View Hotel &rarr;
+                        View Details <ArrowUpRight size={13} />
                       </a>
                     ) : null}
                   </div>
@@ -764,46 +713,39 @@ export default function PublicEventWebsitePage() {
 
       case "faq":
         return (
-          <section key="faq" id="faq-s" className="py-16 sm:py-20 px-4 sm:px-6 bg-white">
-            <div
-              className="max-w-5xl mx-auto p-7 sm:p-12 border border-[#eadfd4] shadow-sm"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(250,246,240,0.96), rgba(243,233,223,0.92))",
-                borderRadius: radiusPx,
-              }}
-            >
-              <div className="text-center mb-8">
-                <span
-                  className="text-xs font-bold uppercase tracking-[0.24em]"
-                  style={{ color: site.primaryColor }}
-                >
+          <section
+            key="faq"
+            id="faq-s"
+            className="py-16 sm:py-24 px-4 sm:px-6 bg-white border-b border-stone-200"
+          >
+            <div className="max-w-3xl mx-auto space-y-8">
+              <div className="text-center space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                   FAQ
-                </span>
+                </p>
                 <h2
-                  className="text-3xl sm:text-4xl mt-1"
-                  style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                  className="text-3xl sm:text-4xl font-medium text-stone-900"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                 >
-                  Popular Wedding Questions
+                  Good to Know
                 </h2>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-3.5 text-left">
+              <div className="space-y-3">
                 {site.faqs.map((fq, idx) => (
                   <details
                     key={idx}
-                    className="group bg-white px-5 py-4 rounded-xl border border-[#eadfd4] shadow-xs"
+                    className="group bg-stone-50 px-5 py-4 border border-stone-200"
+                    style={{ borderRadius: radiusPx }}
                   >
-                    <summary className="list-none cursor-pointer flex items-center justify-between gap-3 font-semibold text-sm text-[#1f1b18]">
+                    <summary className="list-none cursor-pointer flex items-center justify-between gap-3 font-medium text-sm text-stone-900">
                       <span>{fq.q}</span>
-                      <span
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0 transition-transform group-open:rotate-180"
-                        style={{ background: site.primaryColor }}
-                      >
-                        <ChevronDown size={14} />
-                      </span>
+                      <ChevronDown
+                        size={16}
+                        className="text-stone-400 shrink-0 transition-transform group-open:rotate-180"
+                      />
                     </summary>
-                    <p className="text-xs sm:text-sm text-[#5c534c] mt-3 leading-relaxed border-t border-[#f3e9df] pt-2.5">
+                    <p className="text-xs sm:text-sm text-stone-600 mt-3 leading-relaxed border-t border-stone-200 pt-3">
                       {fq.a}
                     </p>
                   </details>
@@ -814,116 +756,98 @@ export default function PublicEventWebsitePage() {
         )
 
       case "gallery":
+      case "invitation":
         return null
 
       case "gifts":
         return (
-          <section key="gifts" id="gifts-s" className="py-16 sm:py-20 px-4 sm:px-6 bg-white">
+          <section
+            key="gifts"
+            id="gifts-s"
+            className="py-16 sm:py-24 px-4 sm:px-6 bg-white border-b border-stone-200"
+          >
             <div id="registry" className="max-w-5xl mx-auto space-y-10">
               <div className="text-center space-y-2">
-                <span
-                  className="text-xs font-bold uppercase tracking-[0.24em]"
-                  style={{ color: site.primaryColor }}
-                >
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                   Registry &amp; Wishes
-                </span>
+                </p>
                 <h2
-                  className="text-3xl sm:text-5xl"
-                  style={{ fontFamily: `'${site.headFont}', serif`, color: "#1f1b18" }}
+                  className="text-3xl sm:text-5xl font-medium text-stone-900"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                 >
-                  Send a Gift to {site.coupleNames}
+                  Send a Gift
                 </h2>
-                <p className="text-sm text-[#5c534c] max-w-lg mx-auto">
-                  Your presence is the greatest gift. If you wish to bless our new chapter, you can
+                <p className="text-sm text-stone-500 max-w-lg mx-auto">
+                  Your presence is the greatest gift. If you wish to bless our next chapter, you can
                   contribute to a wishlist item or transfer directly below.
                 </p>
               </div>
 
-              {/* Gold & Rose-Brown two-card showcase matching Wedding Central */}
-              <div className="grid md:grid-cols-2 gap-6 items-stretch">
-                {/* Gold Direct Transfer Card */}
+              <div className="grid md:grid-cols-2 gap-5 items-stretch">
                 <div
-                  className="bg-[#faf6f0] border border-[#eadfd4] overflow-hidden shadow-sm flex flex-col justify-between"
+                  className="bg-stone-50 border border-stone-200 p-6 sm:p-7 flex flex-col justify-between gap-5"
                   style={{ borderRadius: radiusPx }}
                 >
-                  <div className="p-6 text-white" style={{ background: site.accentColor }}>
-                    <div className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-90 flex items-center gap-1.5">
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-500 flex items-center gap-1.5">
                       <Wallet size={14} /> Direct Bank Transfer
                     </div>
                     <div
-                      className="text-2xl sm:text-3xl font-bold mt-2 tracking-wide"
-                      style={{ fontFamily: `'${site.headFont}', serif` }}
+                      className="text-2xl sm:text-3xl font-semibold text-stone-900 tracking-wide tabular-nums"
+                      style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                     >
                       {eventData.giftAccount?.accountNumber || "0123456789"}
                     </div>
-                  </div>
-                  <div className="p-6 space-y-3 text-sm text-[#5c534c]">
-                    <div className="flex items-center gap-2">
-                      <Check size={14} style={{ color: site.primaryColor }} />
-                      <span>Bank: {eventData.giftAccount?.bankName || "GTBank"}</span>
+                    <div className="text-sm text-stone-600 space-y-1 pt-1">
+                      <div>Bank: <span className="font-medium text-stone-900">{eventData.giftAccount?.bankName || "GTBank"}</span></div>
+                      <div>Account: <span className="font-medium text-stone-900">{eventData.giftAccount?.accountName || site.coupleNames}</span></div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Check size={14} style={{ color: site.primaryColor }} />
-                      <span>
-                        Account: {eventData.giftAccount?.accountName || site.coupleNames}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const acct = eventData.giftAccount?.accountNumber
-                        if (navigator.clipboard && acct) {
-                          navigator.clipboard.writeText(acct).catch(() => {})
-                        }
-                        notify("Account number copied!")
-                      }}
-                      className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-extrabold uppercase tracking-wider text-white cursor-pointer"
-                      style={{ background: "#f7a04c" }}
-                    >
-                      <Copy size={13} /> Copy Account Number
-                    </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const acct = eventData.giftAccount?.accountNumber
+                      if (navigator.clipboard && acct) {
+                        navigator.clipboard.writeText(acct).catch(() => {})
+                      }
+                      notify("Account number copied!")
+                    }}
+                    className="self-start inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider cursor-pointer transition-opacity hover:opacity-90"
+                    style={{ background: site.primaryColor, color: primaryText }}
+                  >
+                    <Copy size={13} /> Copy Account Number
+                  </button>
                 </div>
 
-                {/* Rose-Brown Online Checkout Summary Card */}
                 <div
-                  className="bg-[#faf6f0] border border-[#eadfd4] overflow-hidden shadow-sm flex flex-col justify-between"
+                  className="bg-stone-900 text-stone-100 p-6 sm:p-7 flex flex-col justify-between gap-5"
                   style={{ borderRadius: radiusPx }}
                 >
-                  <div className="p-6 text-white" style={{ background: site.primaryColor }}>
-                    <div className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-90 flex items-center gap-1.5">
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-400 flex items-center gap-1.5">
                       <Gift size={14} /> Instant Online Gift
                     </div>
                     <div
-                      className="text-2xl sm:text-3xl font-bold mt-2"
-                      style={{ fontFamily: `'${site.headFont}', serif` }}
+                      className="text-2xl sm:text-3xl font-medium text-white"
+                      style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                     >
                       Cards, Transfer &amp; MoMo
                     </div>
+                    <p className="text-sm text-stone-300 leading-relaxed pt-1">
+                      Pick any wishlist item below or send a custom gift with a personal note.
+                    </p>
                   </div>
-                  <div className="p-6 space-y-3 text-sm text-[#5c534c]">
-                    <div className="flex items-center gap-2">
-                      <Check size={14} style={{ color: site.primaryColor }} />
-                      <span>Pick any wishlist item below or enter a custom gift</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Check size={14} style={{ color: site.primaryColor }} />
-                      <span>Leave a personal note &amp; blessing for the couple</span>
-                    </div>
-                    <a
-                      href="#gift-form"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-extrabold uppercase tracking-wider text-white"
-                      style={{ background: site.primaryColor }}
-                    >
-                      <Heart size={13} /> Send a Gift Below
-                    </a>
-                  </div>
+                  <a
+                    href="#gift-form"
+                    className="self-start inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider bg-white text-stone-900 hover:bg-stone-100 transition-colors"
+                  >
+                    <Heart size={13} /> Send a Gift Below
+                  </a>
                 </div>
               </div>
 
-              {/* Registry Wishlist Grid */}
               {eventData.registry.length > 0 ? (
-                <div className="grid sm:grid-cols-2 gap-5">
+                <div className="grid sm:grid-cols-2 gap-4">
                   {eventData.registry.map((item) => {
                     const giftedTotal = contributions
                       .filter((c) => c.itemId === item.id)
@@ -931,49 +855,51 @@ export default function PublicEventWebsitePage() {
                     const pct =
                       item.price > 0 ? Math.min(100, Math.round((giftedTotal / item.price) * 100)) : 0
                     const isSelected = selectedItemId === item.id
+                    const itemImg = resolveUploadedImage(item.imageUrl)
                     return (
                       <div
                         key={item.id}
-                        className="bg-[#faf6f0] p-4 sm:p-5 border transition-all flex gap-4 items-center"
+                        className="bg-stone-50 p-4 sm:p-5 border transition-colors flex gap-4 items-center"
                         style={{
                           borderRadius: radiusPx,
-                          borderColor: isSelected ? site.primaryColor : "#eadfd4",
+                          borderColor: isSelected ? site.primaryColor : "#e7e5e4",
                         }}
                       >
-                        {item.imageUrl ? (
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            className="w-24 h-24 rounded-xl object-cover shrink-0"
-                          />
-                        ) : null}
+                        <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-stone-100 border border-stone-200 flex items-center justify-center">
+                          {itemImg ? (
+                            <img
+                              src={itemImg}
+                              alt={item.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Gift size={22} className="text-stone-400" strokeWidth={1.5} />
+                          )}
+                        </div>
                         <div className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
                             <h4
-                              className="text-base font-bold text-[#1f1b18] truncate"
-                              style={{ fontFamily: `'${site.headFont}', serif` }}
+                              className="text-base font-semibold text-stone-900 truncate"
+                              style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                             >
                               {item.name}
                             </h4>
-                            <span
-                              className="text-xs font-extrabold shrink-0"
-                              style={{ color: site.primaryColor }}
-                            >
+                            <span className="text-xs font-semibold shrink-0 text-stone-700 tabular-nums">
                               {sym}
                               {item.price.toLocaleString()}
                             </span>
                           </div>
                           {item.note ? (
-                            <p className="text-xs text-[#5c534c] line-clamp-2">{item.note}</p>
+                            <p className="text-xs text-stone-500 line-clamp-2">{item.note}</p>
                           ) : null}
-                          <div className="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                          <div className="h-1.5 w-full rounded-full bg-stone-200 overflow-hidden">
                             <div
                               className="h-full rounded-full transition-all"
-                              style={{ width: `${pct}%`, background: site.accentColor }}
+                              style={{ width: `${pct}%`, background: site.primaryColor }}
                             />
                           </div>
                           <div className="flex items-center justify-between pt-1">
-                            <span className="text-[11px] text-[#7a6d62]">
+                            <span className="text-[11px] text-stone-500 tabular-nums">
                               {pct}% funded ({sym}
                               {giftedTotal.toLocaleString()})
                             </span>
@@ -983,7 +909,7 @@ export default function PublicEventWebsitePage() {
                                 setSelectedItemId(item.id)
                                 setGiftAmount(String(Math.max(5000, item.price - giftedTotal)))
                               }}
-                              className="text-xs font-extrabold cursor-pointer"
+                              className="text-xs font-semibold cursor-pointer hover:underline"
                               style={{ color: site.primaryColor }}
                             >
                               {isSelected ? "Selected ✓" : "Contribute"}
@@ -996,126 +922,159 @@ export default function PublicEventWebsitePage() {
                 </div>
               ) : null}
 
-              {/* Gift Confirmation & Online Payment Form */}
               <div
                 id="gift-form"
-                className="bg-[#faf6f0] p-6 sm:p-8 border border-[#eadfd4] space-y-4"
+                className="bg-stone-50 p-6 sm:p-8 border border-stone-200 space-y-4"
                 style={{ borderRadius: radiusPx }}
               >
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <h3
-                    className="text-xl font-bold text-[#1f1b18]"
-                    style={{ fontFamily: `'${site.headFont}', serif` }}
+                    className="text-xl sm:text-2xl font-medium text-stone-900"
+                    style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                   >
                     Record or Pay Your Gift
                   </h3>
-                  {selectedItemId ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedItemId("")}
-                      className="text-xs font-bold underline cursor-pointer"
-                      style={{ color: site.primaryColor }}
+                  <span className="text-[11px] font-medium text-stone-500">
+                    Secure checkout via Paystack
+                  </span>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-stone-600 mb-1.5">Gift Item</label>
+                    <select
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900"
+                      value={selectedItemId}
+                      onChange={(e) => setSelectedItemId(e.target.value)}
                     >
-                      Clear selected item
-                    </button>
-                  ) : null}
+                      <option value="">Custom Cash / Gift</option>
+                      {eventData.registry.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name} ({sym}
+                          {r.price.toLocaleString()})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {!selectedItemId ? (
+                    <div>
+                      <label className="block text-xs font-medium text-stone-600 mb-1.5">Gift Title</label>
+                      <input
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900"
+                        placeholder="e.g. Honeymoon Blessing"
+                        value={customGiftTitle}
+                        onChange={(e) => setCustomGiftTitle(e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-medium text-stone-600 mb-1.5">Payment Method</label>
+                      <select
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900"
+                        value={giftMethod}
+                        onChange={(e) => setGiftMethod(e.target.value)}
+                      >
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="Online Card">Online Card</option>
+                        <option value="Mobile Money">Mobile Money</option>
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-medium text-stone-600 mb-1.5">Your Name</label>
+                    <input
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900"
+                      placeholder="e.g. Ada Okafor"
+                      value={giverName}
+                      onChange={(e) => setGiverName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-stone-600 mb-1.5">Amount ({sym})</label>
+                    <input
+                      type="number"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900"
+                      placeholder="50000"
+                      value={giftAmount}
+                      onChange={(e) => setGiftAmount(e.target.value)}
+                    />
+                  </div>
                 </div>
 
-                {!selectedItemId ? (
-                  <input
-                    className="pf-input mb-0 bg-white"
-                    placeholder="Gift title (e.g. Cash Gift, Honeymoon Toast)"
-                    value={customGiftTitle}
-                    onChange={(e) => setCustomGiftTitle(e.target.value)}
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1.5">Message (Optional)</label>
+                  <textarea
+                    rows={2}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900"
+                    placeholder="Wishing you a lifetime of joy..."
+                    value={giftMessage}
+                    onChange={(e) => setGiftMessage(e.target.value)}
                   />
-                ) : null}
-
-                <div className="grid sm:grid-cols-3 gap-3">
-                  <input
-                    className="pf-input mb-0 bg-white"
-                    placeholder="Your Full Name"
-                    value={giverName}
-                    onChange={(e) => setGiverName(e.target.value)}
-                  />
-                  <input
-                    type="number"
-                    className="pf-input mb-0 bg-white"
-                    placeholder={`Amount (${sym})`}
-                    value={giftAmount}
-                    onChange={(e) => setGiftAmount(e.target.value)}
-                  />
-                  <select
-                    className="pf-input mb-0 bg-white"
-                    value={giftMethod}
-                    onChange={(e) => setGiftMethod(e.target.value)}
-                  >
-                    <option value="Bank Transfer">Sent via Bank Transfer</option>
-                    <option value="Mobile Money">Sent via Mobile Money</option>
-                    <option value="Physical Gift">Physical Gift</option>
-                  </select>
                 </div>
 
-                <textarea
-                  className="pf-input mb-0 bg-white"
-                  placeholder="Write a warm note or transfer reference..."
-                  value={giftMessage}
-                  onChange={(e) => setGiftMessage(e.target.value)}
-                />
-
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => {
-                      const amountNum = Number(giftAmount) || 0
-                      if (!giverName.trim() || amountNum <= 0) {
-                        notify("Please enter your name and gift amount")
+                      const amt = Math.max(0, Number(giftAmount) || 0)
+                      if (!giverName.trim() || !(amt > 0)) {
+                        notify("Please enter your name and amount")
                         return
                       }
-                      const matched = eventData.registry.find((r) => r.id === selectedItemId)
-                      const entry: GiftContribution = {
+                      const chosen = eventData.registry.find((r) => r.id === selectedItemId)
+                      const contrib: GiftContribution = {
                         id: `gift_${Date.now()}`,
-                        itemId: matched?.id,
-                        itemName: matched ? matched.name : customGiftTitle.trim() || "Cash Gift",
+                        itemId: chosen?.id,
+                        itemName: chosen?.name || customGiftTitle.trim() || "Cash Gift",
                         giverName: giverName.trim(),
-                        amount: amountNum,
+                        amount: amt,
                         message: giftMessage.trim() || undefined,
                         method: giftMethod,
                         date: new Date().toISOString().slice(0, 10),
                       }
-                      persistUpdate({ ...eventData, giftContributions: [entry, ...contributions] })
+                      persistUpdate({
+                        ...eventData,
+                        giftContributions: [contrib, ...contributions],
+                      })
                       fetch(`/api/events/${encodeURIComponent(slug)}/gifts`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(entry),
+                        body: JSON.stringify(contrib),
                       }).catch(() => {})
                       setGiftAmount("")
                       setGiftMessage("")
                       setCustomGiftTitle("")
                       notify("Thank you! Your gift has been recorded.")
                     }}
-                    className="px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider text-white cursor-pointer"
-                    style={{ background: site.primaryColor }}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-semibold uppercase tracking-wider cursor-pointer transition-opacity hover:opacity-90"
+                    style={{ background: site.primaryColor, color: primaryText }}
                   >
-                    Confirm Gift
+                    <Check size={14} /> Confirm Gift Transfer
                   </button>
+
                   <button
                     type="button"
                     onClick={async () => {
-                      const amountNum = Number(giftAmount) || 0
-                      if (!giverName.trim() || amountNum <= 0) {
-                        notify("Please enter your name and gift amount")
+                      const amt = Math.max(0, Number(giftAmount) || 0)
+                      if (!giverName.trim() || !(amt > 0)) {
+                        notify("Please enter your name and amount")
                         return
                       }
+                      const chosen = eventData.registry.find((r) => r.id === selectedItemId)
                       try {
                         const res = await fetch("/api/payments/checkout", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
                             type: "gift",
-                            slug,
-                            giverName: giverName.trim(),
-                            amount: amountNum,
+                            email: "guest@planfori.com",
                             currency: country === "GH" ? "GHS" : "NGN",
+                            amount: amt,
+                            slug,
+                            itemId: chosen?.id,
+                            itemName: chosen?.name || customGiftTitle.trim() || "Cash Gift",
+                            giverName: giverName.trim(),
+                            message: giftMessage.trim() || undefined,
                             origin: window.location.origin,
                           }),
                         })
@@ -1124,13 +1083,12 @@ export default function PublicEventWebsitePage() {
                           window.location.href = data.authorizationUrl
                           return
                         }
+                        notify("Online checkout is in demo mode — use Confirm Gift Transfer.")
                       } catch {
-                        // Fallback
+                        notify("Unable to start checkout right now.")
                       }
-                      notify("Online payment is temporarily unavailable. Please use bank transfer or try again shortly.")
                     }}
-                    className="px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider text-white cursor-pointer inline-flex items-center gap-1.5"
-                    style={{ background: "#f7a04c" }}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-semibold uppercase tracking-wider bg-white border border-stone-300 text-stone-900 hover:bg-stone-100 cursor-pointer"
                   >
                     <CreditCard size={14} /> Pay Online
                   </button>
@@ -1145,45 +1103,43 @@ export default function PublicEventWebsitePage() {
           <section
             key="rsvp"
             id="rsvp-s"
-            className="py-16 sm:py-24 px-4 sm:px-6 text-white"
-            style={{ background: site.primaryColor }}
+            className="py-16 sm:py-24 px-4 sm:px-6"
+            style={{ background: site.primaryColor, color: primaryText }}
           >
-            <div id="rsvp" className="max-w-4xl mx-auto text-center space-y-6">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-[0.26em] text-white/80">
+            <div id="rsvp" className="max-w-2xl mx-auto text-center space-y-6">
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.26em] opacity-75">
                   RSVP
-                </span>
+                </p>
                 <h2
-                  className="text-3xl sm:text-5xl mt-1"
-                  style={{ fontFamily: `'${site.headFont}', serif` }}
+                  className="text-3xl sm:text-5xl font-medium"
+                  style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
                 >
-                  Will You Celebrate With Us?
+                  Will You Join Us?
                 </h2>
                 {site.rsvpBy ? (
-                  <p className="text-xs sm:text-sm text-white/85 mt-2">
-                    Kindly respond by {site.rsvpBy}
-                  </p>
+                  <p className="text-xs sm:text-sm opacity-80">Kindly respond by {site.rsvpBy}</p>
                 ) : null}
               </div>
 
               <div
-                className="max-w-xl mx-auto bg-white text-[#1f1b18] p-6 sm:p-8 shadow-2xl text-left space-y-4"
+                className="bg-white text-stone-900 p-6 sm:p-8 shadow-xl text-left space-y-4"
                 style={{ borderRadius: radiusPx }}
               >
-                <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="pf-label">Your Full Name</label>
+                    <label className="block text-xs font-medium text-stone-600 mb-1.5">Your Full Name</label>
                     <input
-                      className="pf-input mb-0"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white"
                       placeholder="e.g. Chinedu Okafor"
                       value={rsvpName}
                       onChange={(e) => setRsvpName(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="pf-label">Attendance</label>
+                    <label className="block text-xs font-medium text-stone-600 mb-1.5">Attendance</label>
                     <select
-                      className="pf-input mb-0"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white"
                       value={rsvpStatus}
                       onChange={(e) =>
                         setRsvpStatus(e.target.value === "Declined" ? "Declined" : "Confirmed")
@@ -1196,12 +1152,12 @@ export default function PublicEventWebsitePage() {
                 </div>
 
                 {site.askPlusOne || site.askAsoebi ? (
-                  <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="grid sm:grid-cols-2 gap-3.5">
                     {site.askPlusOne ? (
                       <div>
-                        <label className="pf-label">Party Size</label>
+                        <label className="block text-xs font-medium text-stone-600 mb-1.5">Party Size</label>
                         <select
-                          className="pf-input mb-0"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white"
                           value={rsvpPlusOne}
                           onChange={(e) => setRsvpPlusOne(e.target.value)}
                         >
@@ -1212,9 +1168,9 @@ export default function PublicEventWebsitePage() {
                     ) : null}
                     {site.askAsoebi ? (
                       <div>
-                        <label className="pf-label">Aso-Ebi Interest</label>
+                        <label className="block text-xs font-medium text-stone-600 mb-1.5">Aso-Ebi Interest</label>
                         <select
-                          className="pf-input mb-0"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white"
                           value={rsvpAsoebi}
                           onChange={(e) => setRsvpAsoebi(e.target.value)}
                         >
@@ -1228,9 +1184,9 @@ export default function PublicEventWebsitePage() {
 
                 {site.askMeal ? (
                   <div>
-                    <label className="pf-label">Meal Choice</label>
+                    <label className="block text-xs font-medium text-stone-600 mb-1.5">Meal Choice</label>
                     <select
-                      className="pf-input mb-0"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white"
                       value={rsvpMeal}
                       onChange={(e) => setRsvpMeal(e.target.value)}
                     >
@@ -1244,10 +1200,11 @@ export default function PublicEventWebsitePage() {
                 ) : null}
 
                 <div>
-                  <label className="pf-label">Wishes for the couple</label>
+                  <label className="block text-xs font-medium text-stone-600 mb-1.5">Message for the host</label>
                   <textarea
-                    className="pf-input mb-0"
-                    placeholder="Share a short blessing or song request..."
+                    rows={3}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white"
+                    placeholder="Share a short wish or song request..."
                     value={rsvpNote}
                     onChange={(e) => setRsvpNote(e.target.value)}
                   />
@@ -1274,25 +1231,11 @@ export default function PublicEventWebsitePage() {
                     setRsvpNote("")
                     notify("Thank you! Your RSVP has been sent.")
                   }}
-                  className="w-full py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider text-white cursor-pointer shadow-md"
-                  style={{ background: "#f7a04c" }}
+                  className="w-full py-3.5 rounded-full text-xs font-semibold uppercase tracking-wider cursor-pointer transition-opacity hover:opacity-90"
+                  style={{ background: site.primaryColor, color: primaryText }}
                 >
                   Send RSVP
                 </button>
-              </div>
-
-              {/* Staggered mini polaroid strip (Wedding Central rose-brown footer band) */}
-              <div className="pt-8 grid grid-cols-3 sm:grid-cols-6 gap-3 max-w-4xl mx-auto">
-                {mosaicPhotos.slice(0, 6).map((url, idx) => (
-                  <div
-                    key={`strip_${idx}`}
-                    className={`bg-white p-1.5 shadow-lg transition-transform hover:scale-105 ${
-                      idx % 2 === 1 ? "sm:translate-y-4" : ""
-                    }`}
-                  >
-                    <img src={url} alt="" className="w-full aspect-square object-cover" />
-                  </div>
-                ))}
               </div>
             </div>
           </section>
@@ -1305,161 +1248,148 @@ export default function PublicEventWebsitePage() {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
-      style={{ background: site.surfaceColor, color: site.inkColor, fontFamily: site.bodyFont }}
+      className="min-h-screen flex flex-col bg-stone-50 text-stone-900 overflow-x-hidden"
+      style={{ fontFamily: `'${site.bodyFont}', system-ui, sans-serif` }}
     >
       <link rel="stylesheet" href={fontHref} />
 
       {toast ? (
         <div className="pf-toast" role="status">
-          <CheckCircle2 size={15} className="text-[#36A875]" />
+          <CheckCircle2 size={15} className="text-emerald-600" />
           <span>{toast}</span>
         </div>
       ) : null}
 
-      {/* Sticky Editorial Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#eadfd4]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-[#5c534c]">
+      {/* Minimal Sticky Header */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            className="md:hidden p-2 -ml-2 rounded-lg text-stone-700 hover:bg-stone-100 cursor-pointer"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+          >
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+
+          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-stone-600">
             {navItems.map((n) => (
-              <a key={n.key} href={n.href} className="hover:text-[#1f1b18] transition-colors">
+              <a key={n.key} href={n.href} className="hover:text-stone-900 transition-colors">
                 {n.label}
               </a>
             ))}
           </nav>
 
-          <Link href={`/e/${slug}`} className="text-center mx-auto md:mx-0">
+          <Link href={`/e/${slug}`} className="text-center min-w-0 truncate">
             <div
-              className="text-2xl sm:text-[26px] leading-none text-[#1f1b18]"
-              style={{ fontFamily: `'${site.headFont}', serif` }}
+              className="text-xl sm:text-2xl leading-none text-stone-900 font-semibold truncate"
+              style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
             >
               {site.coupleNames}
             </div>
-            <div className="text-[10px] uppercase tracking-[0.34em] text-[#9b8d80] mt-1">
-              {eventData.type} &middot;{" "}
-              {formatPrettyDate(eventData.date).split(",")[1]?.trim() || "Celebration"}
+            <div className="text-[10px] uppercase tracking-[0.26em] text-stone-400 mt-1 hidden sm:block">
+              {eventData.type} &middot; {formatShortDate(eventData.date)}
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
-            <Link
-              href={`/g/${slug}`}
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c534c] hover:text-[#1f1b18] px-3 py-2"
-            >
-              <Camera size={14} /> Gallery
-            </Link>
-            <a
-              href="#rsvp-s"
-              className="px-4 py-2 rounded-md text-[11px] font-bold uppercase tracking-wider border transition-colors"
-              style={{
-                borderColor: site.accentColor,
-                color: site.primaryColor,
-              }}
-            >
-              RSVP
-            </a>
-          </div>
+          <a
+            href="#rsvp-s"
+            className="px-4 sm:px-5 py-2 rounded-full text-[11px] font-semibold uppercase tracking-wider transition-opacity hover:opacity-90 shrink-0"
+            style={{ background: site.primaryColor, color: primaryText }}
+          >
+            RSVP
+          </a>
         </div>
+
+        {/* Mobile Dropdown Nav */}
+        {mobileMenuOpen ? (
+          <nav className="md:hidden border-t border-stone-200 bg-white px-4 py-3 flex flex-col gap-1">
+            {navItems.map((n) => (
+              <a
+                key={n.key}
+                href={n.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="py-2.5 px-3 rounded-lg text-sm font-medium text-stone-700 hover:bg-stone-50"
+              >
+                {n.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
       </header>
 
-      {/* Hero: Warm Cream Editorial | Split 50/50 | Full Cover */}
+      {/* Hero: Editorial | Split | Full */}
       {site.heroLayout === "editorial" ? (
-        <section
-          className="relative overflow-hidden py-14 sm:py-20 px-4 sm:px-6 border-b border-[#eadfd4]"
-          style={{ background: site.surfaceColor }}
-        >
-          {/* Warm radial gold glow blob */}
-          <div
-            className="pointer-events-none absolute -top-24 -left-16 w-[440px] h-[440px] rounded-full blur-3xl opacity-45"
-            style={{ background: "radial-gradient(circle, #f7a04c 0%, transparent 70%)" }}
-          />
-          <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-10 lg:gap-12 items-center relative z-10">
-            {/* Left Copy + Countdown + Two Tilted Mini Polaroids */}
-            <div className="space-y-5">
-              <div
-                className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em]"
-                style={{ color: site.primaryColor }}
-              >
-                <MapPin size={14} /> {site.venueAddress}
+        <section className="py-12 sm:py-20 px-4 sm:px-6 bg-stone-50 border-b border-stone-200">
+          <div className="max-w-6xl mx-auto grid md:grid-cols-12 gap-10 lg:gap-14 items-center">
+            <div className="md:col-span-6 space-y-5 text-center md:text-left">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-stone-200 text-[11px] font-medium text-stone-600">
+                <Calendar size={13} className="text-stone-400" />
+                <span>{formatPrettyDate(eventData.date)}</span>
               </div>
 
               <h1
-                className="text-4xl sm:text-6xl leading-[1.08] text-[#1f1b18]"
-                style={{ fontFamily: `'${site.headFont}', serif` }}
+                className="text-4xl sm:text-6xl lg:text-7xl font-medium leading-[1.04] tracking-tight text-stone-900"
+                style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
               >
                 {site.coupleNames}
               </h1>
 
-              <p className="text-base sm:text-lg text-[#5c534c] max-w-md leading-relaxed">
+              <p className="text-base sm:text-lg text-stone-600 max-w-md mx-auto md:mx-0 leading-relaxed">
                 {guestParam ? `Welcome, ${guestParam}. ${site.headline}` : site.headline}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex items-center justify-center md:justify-start gap-2 text-xs text-stone-500">
+                <MapPin size={14} className="text-stone-400 shrink-0" />
+                <span>{site.venueAddress}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
                 <a
                   href="#rsvp-s"
-                  className="px-7 py-3.5 rounded-md text-xs font-extrabold uppercase tracking-wider text-white shadow-md transition-transform hover:-translate-y-0.5"
-                  style={{ background: "#f7a04c" }}
+                  className="px-7 py-3.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-opacity hover:opacity-90"
+                  style={{ background: site.primaryColor, color: primaryText }}
                 >
                   RSVP Now
                 </a>
-                <Link
-                  href={`/g/${slug}`}
-                  className="px-6 py-3.5 rounded-md text-xs font-bold uppercase tracking-wider bg-white border border-[#eadfd4] text-[#1f1b18] hover:bg-[#faf6f0] inline-flex items-center gap-2"
-                >
-                  <Camera size={14} /> Digital Gallery
-                </Link>
+                {hasSection("gifts") ? (
+                  <a
+                    href="#gifts-s"
+                    className="px-6 py-3.5 rounded-full text-xs font-semibold uppercase tracking-wider bg-white border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors"
+                  >
+                    Send a Gift
+                  </a>
+                ) : null}
               </div>
 
-              <div className="pt-2">
+              <div className="pt-3 flex justify-center md:justify-start">
                 <EventCountdown dateStr={eventData.date} accentColor={site.primaryColor} compact />
-              </div>
-
-              {/* Two tilted mini polaroid frames */}
-              <div className="flex items-end gap-5 pt-3">
-                <div className="bg-white p-2 pb-5 shadow-lg border border-[#eadfd4] -rotate-3 w-36 sm:w-44">
-                  <img
-                    src={mosaicPhotos[0] || storyPhoto}
-                    alt=""
-                    className="w-full h-24 sm:h-28 object-cover"
-                  />
-                </div>
-                <div className="bg-white p-2 pb-4 shadow-lg border border-[#eadfd4] rotate-3 w-28 sm:w-32">
-                  <img
-                    src={mosaicPhotos[2] || storyPhoto}
-                    alt=""
-                    className="w-full h-20 sm:h-24 object-cover"
-                  />
-                </div>
               </div>
             </div>
 
-            {/* Right Large Tilted Hero Frame with Intersecting Gold/Rose Hairlines */}
-            <div className="relative">
-              <div className="hidden sm:block absolute -top-5 -left-6 z-20">
-                <SparkleAccent color="#43b5c4" size={22} />
-              </div>
+            <div className="md:col-span-6">
               <div
-                className="hidden sm:block absolute -inset-3 border pointer-events-none -rotate-1"
-                style={{ borderColor: site.accentColor }}
-              />
-              <div
-                className="hidden sm:block absolute -inset-2 border pointer-events-none rotate-2"
-                style={{ borderColor: site.primaryColor, opacity: 0.45 }}
-              />
-              <div className="relative z-10 bg-white p-3 sm:p-4 shadow-2xl border border-[#eadfd4] rotate-[1.5deg]">
-                <img
-                  src={heroPhoto}
-                  alt={site.coupleNames}
-                  className="w-full h-[360px] sm:h-[460px] object-cover"
-                />
-                <div className="pt-3 flex items-center justify-between text-xs text-[#7a6d62]">
-                  <span className="font-semibold" style={{ color: site.primaryColor }}>
-                    {site.hashtag}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Sparkles size={12} style={{ color: site.accentColor }} />{" "}
-                    {formatPrettyDate(eventData.date)}
-                  </span>
+                className="overflow-hidden border border-stone-200 bg-white shadow-sm"
+                style={{ borderRadius: radiusPx }}
+              >
+                <div className="aspect-[4/3] max-h-[360px] w-full overflow-hidden">
+                  {heroPhoto ? (
+                    <img
+                      src={heroPhoto}
+                      alt={site.coupleNames}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImagePlaceholder
+                      label="Cover Photo"
+                      className="w-full h-full border-0"
+                      iconSize={36}
+                    />
+                  )}
+                </div>
+                <div className="px-4 py-3 border-t border-stone-200 bg-white flex items-center justify-between text-[11px] text-stone-500">
+                  <span className="font-medium text-stone-700">{site.hashtag}</span>
+                  <span>{formatShortDate(eventData.date)}</span>
                 </div>
               </div>
             </div>
@@ -1467,85 +1397,120 @@ export default function PublicEventWebsitePage() {
         </section>
       ) : site.heroLayout === "split" ? (
         <section
-          className="grid md:grid-cols-2 min-h-[78vh] items-stretch"
-          style={{ background: site.primaryColor, color: "#ffffff" }}
+          className="grid md:grid-cols-2 min-h-[56vh] items-stretch border-b border-stone-200"
+          style={{ background: site.primaryColor, color: primaryText }}
         >
-          <div className="flex flex-col justify-center items-center text-center p-10 sm:p-14">
-            <p className="text-xs uppercase tracking-[0.28em] opacity-85">{site.headline}</p>
+          <div className="flex flex-col justify-center items-center text-center px-6 py-14 sm:p-14 space-y-4">
+            <p className="text-[11px] font-medium uppercase tracking-[0.26em] opacity-75">
+              {formatShortDate(eventData.date)}
+            </p>
             <h1
-              className="text-5xl sm:text-7xl my-4 leading-tight"
-              style={{ fontFamily: `'${site.scriptFont}', cursive` }}
+              className="text-4xl sm:text-6xl font-medium leading-[1.06]"
+              style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
             >
               {site.coupleNames}
             </h1>
-            <div className="flex flex-wrap justify-center gap-4 text-xs sm:text-sm opacity-90">
-              <span>{formatPrettyDate(eventData.date)}</span>
-              <span>{site.hashtag}</span>
-            </div>
-            <div className="mt-5">
-              <EventCountdown dateStr={eventData.date} accentColor="#ffffff" compact />
-            </div>
-            <div className="flex flex-wrap justify-center gap-2.5 mt-6">
-              <a
-                href="#rsvp-s"
-                className="px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider"
-                style={{ background: "#f7a04c", color: "#ffffff" }}
-              >
-                RSVP
-              </a>
-              <Link
-                href={`/g/${slug}`}
-                className="px-6 py-3 rounded-full text-xs font-extrabold border border-white/40 text-white"
-              >
-                Digital Gallery
-              </Link>
-            </div>
-          </div>
-          <div className="min-h-[320px] relative overflow-hidden">
-            <img src={heroPhoto} alt={site.coupleNames} className="w-full h-full object-cover" />
-          </div>
-        </section>
-      ) : (
-        <section className="relative min-h-[78vh] flex items-center justify-center text-center text-white px-6 py-20 overflow-hidden">
-          <img
-            src={heroPhoto}
-            alt={site.coupleNames}
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background: "linear-gradient(180deg, rgba(31,27,24,0.45), rgba(63,44,44,0.72))",
-            }}
-          />
-          <div className="relative z-10 max-w-2xl space-y-4">
-            <p className="text-xs uppercase tracking-[0.3em] opacity-90">{site.headline}</p>
-            <h1
-              className="text-5xl sm:text-7xl leading-tight"
-              style={{ fontFamily: `'${site.scriptFont}', cursive` }}
-            >
-              {site.coupleNames}
-            </h1>
-            <p className="text-sm opacity-90">
-              {formatPrettyDate(eventData.date)} &middot; {site.venueAddress}
+            <p className="text-sm sm:text-base opacity-80 max-w-sm leading-relaxed">
+              {site.headline}
             </p>
             <div className="pt-2">
-              <EventCountdown dateStr={eventData.date} accentColor="#ffffff" compact />
+              <EventCountdown dateStr={eventData.date} accentColor={primaryText} compact />
             </div>
             <div className="flex flex-wrap justify-center gap-3 pt-4">
               <a
                 href="#rsvp-s"
-                className="px-7 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider text-white"
-                style={{ background: "#f7a04c" }}
+                className="px-7 py-3 rounded-full text-xs font-semibold uppercase tracking-wider transition-opacity hover:opacity-90"
+                style={{
+                  background: primaryText,
+                  color: site.primaryColor,
+                }}
               >
                 RSVP Now
               </a>
-              <Link
-                href={`/g/${slug}`}
-                className="px-6 py-3.5 rounded-full text-xs font-bold uppercase tracking-wider bg-white/15 backdrop-blur-sm border border-white/40"
+              {hasSection("gifts") ? (
+                <a
+                  href="#gifts-s"
+                  className="px-6 py-3 rounded-full text-xs font-semibold uppercase tracking-wider border hover:opacity-80 transition-opacity"
+                  style={{
+                    borderColor: primaryText === "#ffffff" ? "rgba(255,255,255,0.4)" : "rgba(28,25,23,0.3)",
+                    color: primaryText,
+                  }}
+                >
+                  Send a Gift
+                </a>
+              ) : null}
+            </div>
+          </div>
+          <div className="min-h-[240px] sm:min-h-[320px] relative overflow-hidden bg-stone-100">
+            {heroPhoto ? (
+              <img src={heroPhoto} alt={site.coupleNames} className="w-full h-full object-cover" />
+            ) : (
+              <ImagePlaceholder label="Cover Photo" className="w-full h-full border-0" iconSize={36} />
+            )}
+          </div>
+        </section>
+      ) : (
+        <section
+          className="relative min-h-[70vh] flex items-center justify-center text-center px-6 py-20 overflow-hidden border-b border-stone-200"
+          style={{ background: heroPhoto ? "#1c1917" : "#f5f5f4" }}
+        >
+          {heroPhoto ? (
+            <>
+              <img
+                src={heroPhoto}
+                alt={site.coupleNames}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-stone-950/55" />
+            </>
+          ) : null}
+          <div
+            className={`relative z-10 max-w-2xl space-y-5 ${
+              heroPhoto ? "text-white" : "text-stone-900"
+            }`}
+          >
+            <p className={`text-[11px] font-medium uppercase tracking-[0.28em] ${heroPhoto ? "text-white/80" : "text-stone-500"}`}>
+              {formatPrettyDate(eventData.date)}
+            </p>
+            <h1
+              className="text-5xl sm:text-7xl font-medium leading-[1.04]"
+              style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
+            >
+              {site.coupleNames}
+            </h1>
+            <p className={`text-sm sm:text-base max-w-lg mx-auto leading-relaxed ${heroPhoto ? "text-white/85" : "text-stone-600"}`}>
+              {site.headline}
+            </p>
+            <div className="pt-1 flex justify-center">
+              <EventCountdown
+                dateStr={eventData.date}
+                accentColor={heroPhoto ? "#ffffff" : site.primaryColor}
+                compact
+              />
+            </div>
+            <div className="flex flex-wrap justify-center gap-3 pt-3">
+              <a
+                href="#rsvp-s"
+                className="px-7 py-3.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-opacity hover:opacity-90"
+                style={{
+                  background: heroPhoto ? "#ffffff" : site.primaryColor,
+                  color: heroPhoto ? "#1c1917" : primaryText,
+                }}
               >
-                Digital Gallery
-              </Link>
+                RSVP Now
+              </a>
+              {hasSection("gifts") ? (
+                <a
+                  href="#gifts-s"
+                  className={`px-6 py-3.5 rounded-full text-xs font-semibold uppercase tracking-wider border transition-colors ${
+                    heroPhoto
+                      ? "border-white/40 text-white hover:bg-white/10"
+                      : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
+                  }`}
+                >
+                  Send a Gift
+                </a>
+              ) : null}
             </div>
           </div>
         </section>
@@ -1554,10 +1519,10 @@ export default function PublicEventWebsitePage() {
       {/* Main Dynamic Sections */}
       <main className="flex-1">{enabledSections.map((sec) => renderSection(sec))}</main>
 
-      {/* Espresso Footer (#3f2c2c) */}
-      <footer className="py-10 px-4 sm:px-6 text-[#f6f1e3]" style={{ background: "#3f2c2c" }}>
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6 text-xs">
-          <div className="flex flex-wrap items-center justify-center gap-5 text-white/75">
+      {/* Neutral Minimal Footer */}
+      <footer className="py-10 px-4 sm:px-6 bg-stone-900 text-stone-300">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-5 text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-5 text-stone-400">
             {navItems.map((n) => (
               <a key={n.key} href={n.href} className="hover:text-white transition-colors">
                 {n.label}
@@ -1566,15 +1531,15 @@ export default function PublicEventWebsitePage() {
           </div>
 
           <div
-            className="text-xl text-white"
-            style={{ fontFamily: `'${site.headFont}', serif` }}
+            className="text-xl text-white font-medium"
+            style={{ fontFamily: `'${site.headFont}', Georgia, serif` }}
           >
             {site.coupleNames}
           </div>
 
-          <div className="text-white/70">
-            Crafted with{" "}
-            <Link href="/" className="underline hover:text-white font-semibold">
+          <div className="text-stone-400">
+            Made with{" "}
+            <Link href="/" className="text-stone-200 underline hover:text-white font-medium">
               Planfori
             </Link>
           </div>

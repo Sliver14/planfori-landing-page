@@ -33,16 +33,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 
-button,
-input,
-select,
-textarea {
-  font-family: inherit;
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
 }
 
 :focus-visible {
@@ -1467,8 +1469,9 @@ select.pf-input {
 
 .pf-ws-body {
   flex: 1;
-  padding: 24px 28px 92px;
+  padding: 24px 28px 96px;
   overflow-y: auto;
+  overflow-x: hidden;
   background: var(--cream);
 }
 
@@ -1483,6 +1486,8 @@ select.pf-input {
   background: var(--ink);
   border-top: 2px solid var(--pink);
   padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pf-ws-nav-btn {

@@ -692,15 +692,15 @@ function buildEvent(
       welcomeMessage: theme.defaultMessage,
       dressCode: theme.defaultDressCode,
       venueAddress: input.loc,
-      heroImageUrl: "/celebration-editorial.png",
+      heroImageUrl: "",
       storyTitle: input.cat === "Wedding" || input.cat === "Traditional Wedding" ? "Our Love Story" : "Our Story",
       storyText:
         "From our very first conversation to this unforgettable milestone, we cannot wait to celebrate surrounded by the people we love most.",
-      storyImageUrl: "/partyhub-matching.png",
-      galleryUrls: ["/celebration-editorial.png", "/partyhub-discovery.png", "/partyhub-profile.png"],
-      primaryColor: theme.bg,
-      accentColor: theme.accent,
-      surfaceColor: "#fdf4e8",
+      storyImageUrl: "",
+      galleryUrls: [],
+      primaryColor: "#1c1917",
+      accentColor: "#a8a29e",
+      surfaceColor: "#fafaf9",
       schedule: theme.schedule,
       showStory: true,
       showGallery: false,
@@ -2317,8 +2317,8 @@ export default function PlanforiWebApp({
 
         {!appLoading && state.screen === "wiz" ? (
           <div className="fixed inset-0 z-50 bg-[#fdf4e8] flex flex-col overflow-y-auto pf-fade-in" role="dialog" aria-modal="true" aria-label="Create Event">
-            <div className="sticky top-0 z-10 bg-[#161616] text-white px-5 py-3.5 border-b border-white/10">
-              <div className="max-w-2xl mx-auto flex items-center gap-3">
+            <div className="sticky top-0 z-10 bg-[#161616] text-white px-5 sm:px-8 py-4 border-b border-white/10">
+              <div className="max-w-2xl mx-auto flex items-center gap-4">
                 <button
                   type="button"
                   onClick={() =>
@@ -2326,13 +2326,13 @@ export default function PlanforiWebApp({
                       p.step > 0 ? { ...p, step: p.step - 1 } : { ...p, screen: "main" }
                     )
                   }
-                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                  className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors shrink-0"
                   aria-label="Back"
                 >
-                  {state.step > 0 ? <ArrowLeft size={16} /> : <X size={16} />}
+                  {state.step > 0 ? <ArrowLeft size={17} /> : <X size={17} />}
                 </button>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between text-xs font-bold mb-2">
                     <span>Create New Event</span>
                     <span className="text-[#ffadd9]">Step {state.step + 1} of 6</span>
                   </div>
@@ -2346,23 +2346,27 @@ export default function PlanforiWebApp({
                 <button
                   type="button"
                   onClick={() => setState((p) => ({ ...p, screen: "main" }))}
-                  className="text-xs font-bold text-white/75 hover:text-white cursor-pointer px-2"
+                  className="text-xs font-bold text-white/75 hover:text-white cursor-pointer px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors shrink-0"
                 >
                   Exit
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 flex items-center justify-center p-5">
-              <div className="pf-card max-w-xl w-full space-y-5 pf-fade-in">
+            <div className="flex-1 flex items-center justify-center px-5 py-10 sm:px-8 sm:py-14">
+              <div className="max-w-xl w-full bg-white border-[1.5px] border-[#161616] rounded-3xl p-6 sm:p-10 shadow-[6px_6px_0_#161616] pf-fade-in">
                 {state.step === 0 ? (
-                  <>
-                    <div>
-                      <span className="pf-chip pf-chip-pink mb-2">Step 1 · Category</span>
-                      <h2 className="text-2xl font-extrabold text-[#161616]">What are we celebrating?</h2>
-                      <p className="text-xs text-[#475467] mt-1">Pick an event category to tailor your budget and checklist.</p>
+                  <div className="space-y-6">
+                    <div className="space-y-2.5">
+                      <span className="pf-chip pf-chip-pink">Step 1 · Category</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#161616] leading-tight">
+                        What are we celebrating?
+                      </h2>
+                      <p className="text-sm text-[#475467] leading-relaxed">
+                        Pick an event category to tailor your budget and checklist.
+                      </p>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 pt-1">
                       {Object.keys(EVENT_ICONS).map((cat) => (
                         <button
                           key={cat}
@@ -2372,298 +2376,346 @@ export default function PlanforiWebApp({
                             setWizData((w) => ({ ...w, cat }))
                             setState((p) => ({ ...p, step: 1 }))
                           }}
-                          className={`pf-select-card text-left ${wizData.cat === cat ? "pf-selected" : ""}`}
+                          className={`pf-select-card text-left flex flex-col gap-3 ${wizData.cat === cat ? "pf-selected" : ""}`}
                         >
-                          <span className="pf-icon-badge pf-icon-pink mb-2.5">
+                          <span className="pf-icon-badge pf-icon-pink">
                             <EventIcon cat={cat} size={18} />
                           </span>
-                          <span className="text-sm font-bold text-[#161616] block">{cat}</span>
+                          <span className="text-sm font-bold text-[#161616] block leading-snug">{cat}</span>
                         </button>
                       ))}
                     </div>
-                  </>
+                  </div>
                 ) : null}
 
                 {state.step === 1 ? (
-                  <>
-                    <div>
-                      <span className="pf-chip pf-chip-pink mb-2">Step 2 · Event Name</span>
-                      <h2 className="text-2xl font-extrabold text-[#161616]">Give your {wizData.cat.toLowerCase()} a name</h2>
-                      <p className="text-xs text-[#475467] mt-1">You can always rename it later.</p>
+                  <div className="space-y-7">
+                    <div className="space-y-2.5">
+                      <span className="pf-chip pf-chip-pink">Step 2 · Event Name</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#161616] leading-tight">
+                        Give your {wizData.cat.toLowerCase()} a name
+                      </h2>
+                      <p className="text-sm text-[#475467] leading-relaxed">
+                        You can always rename it later.
+                      </p>
                     </div>
-                    <input
-                      autoFocus
-                      type="text"
-                      className="pf-input"
-                      style={{ marginBottom: 0 }}
-                      placeholder="e.g. Ada’s 30th Birthday"
-                      value={wizData.name}
-                      onChange={(e) => setWizData((w) => ({ ...w, name: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
+                    <div className="space-y-2.5">
+                      <label className="pf-label mb-0">Event Name</label>
+                      <input
+                        autoFocus
+                        type="text"
+                        className="pf-input"
+                        style={{ marginBottom: 0, minHeight: 52, padding: "12px 16px" }}
+                        placeholder="e.g. Ada’s 30th Birthday"
+                        value={wizData.name}
+                        onChange={(e) => setWizData((w) => ({ ...w, name: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            if (!wizData.name.trim()) {
+                              setWizErr("Please enter an event name.")
+                              return
+                            }
+                            setWizErr("")
+                            setState((p) => ({ ...p, step: 2 }))
+                          }
+                        }}
+                      />
+                      {wizErr ? <p className="text-xs font-semibold text-[#D92D20] pt-1">{wizErr}</p> : null}
+                    </div>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        className="pf-btn pf-btn-primary w-full py-3.5"
+                        onClick={() => {
                           if (!wizData.name.trim()) {
                             setWizErr("Please enter an event name.")
                             return
                           }
                           setWizErr("")
                           setState((p) => ({ ...p, step: 2 }))
-                        }
-                      }}
-                    />
-                    {wizErr ? <p className="text-xs font-semibold text-[#D92D20]">{wizErr}</p> : null}
-                    <button
-                      type="button"
-                      className="pf-btn pf-btn-primary w-full"
-                      onClick={() => {
-                        if (!wizData.name.trim()) {
-                          setWizErr("Please enter an event name.")
-                          return
-                        }
-                        setWizErr("")
-                        setState((p) => ({ ...p, step: 2 }))
-                      }}
-                    >
-                      Continue <ArrowRight size={16} />
-                    </button>
-                  </>
+                        }}
+                      >
+                        Continue <ArrowRight size={16} />
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
 
                 {state.step === 2 ? (
-                  <>
-                    <div>
-                      <span className="pf-chip pf-chip-pink mb-2">Step 3 · Date</span>
-                      <h2 className="text-2xl font-extrabold text-[#161616]">When is {wizData.name || "the event"}?</h2>
-                      <p className="text-xs text-[#475467] mt-1">We’ll build your countdown and task due dates around this date.</p>
+                  <div className="space-y-7">
+                    <div className="space-y-2.5">
+                      <span className="pf-chip pf-chip-pink">Step 3 · Date</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#161616] leading-tight">
+                        When is {wizData.name || "the event"}?
+                      </h2>
+                      <p className="text-sm text-[#475467] leading-relaxed">
+                        We’ll build your countdown and task due dates around this date.
+                      </p>
                     </div>
-                    <input
-                      autoFocus
-                      className="pf-input"
-                      style={{ marginBottom: 0 }}
-                      type="date"
-                      value={wizData.date}
-                      onChange={(e) => setWizData((w) => ({ ...w, date: e.target.value }))}
-                    />
-                    {wizErr ? <p className="text-xs font-semibold text-[#D92D20]">{wizErr}</p> : null}
-                    <button
-                      type="button"
-                      className="pf-btn pf-btn-primary w-full"
-                      onClick={() => {
-                        if (!wizData.date) {
-                          setWizErr("Please choose an event date.")
-                          return
-                        }
-                        setWizErr("")
-                        setState((p) => ({ ...p, step: 3 }))
-                      }}
-                    >
-                      Continue <ArrowRight size={16} />
-                    </button>
-                  </>
+                    <div className="space-y-2.5">
+                      <label className="pf-label mb-0">Event Date</label>
+                      <input
+                        autoFocus
+                        className="pf-input"
+                        style={{ marginBottom: 0, minHeight: 52, padding: "12px 16px" }}
+                        type="date"
+                        value={wizData.date}
+                        onChange={(e) => setWizData((w) => ({ ...w, date: e.target.value }))}
+                      />
+                      {wizErr ? <p className="text-xs font-semibold text-[#D92D20] pt-1">{wizErr}</p> : null}
+                    </div>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        className="pf-btn pf-btn-primary w-full py-3.5"
+                        onClick={() => {
+                          if (!wizData.date) {
+                            setWizErr("Please choose an event date.")
+                            return
+                          }
+                          setWizErr("")
+                          setState((p) => ({ ...p, step: 3 }))
+                        }}
+                      >
+                        Continue <ArrowRight size={16} />
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
 
                 {state.step === 3 ? (
-                  <>
-                    <div>
-                      <span className="pf-chip pf-chip-pink mb-2">Step 4 · Guest Count</span>
-                      <h2 className="text-2xl font-extrabold text-[#161616]">How many guests are you expecting?</h2>
-                      <p className="text-xs text-[#475467] mt-1">Tap a quick estimate or enter an exact number.</p>
+                  <div className="space-y-7">
+                    <div className="space-y-2.5">
+                      <span className="pf-chip pf-chip-pink">Step 4 · Guest Count</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#161616] leading-tight">
+                        How many guests are you expecting?
+                      </h2>
+                      <p className="text-sm text-[#475467] leading-relaxed">
+                        Tap a quick estimate or enter an exact number.
+                      </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {["50", "100", "200", "350", "500"].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setWizData((w) => ({ ...w, guests: preset }))}
-                          className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer transition ${
-                            wizData.guests === preset
-                              ? "bg-[#161616] text-[#ffadd9] border-[#161616]"
-                              : "bg-white text-[#161616] border-[#E4E7EC] hover:border-[#161616]"
-                          }`}
-                        >
-                          {preset} guests
-                        </button>
-                      ))}
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap gap-2.5">
+                        {["50", "100", "200", "350", "500"].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setWizData((w) => ({ ...w, guests: preset }))}
+                            className={`px-4 py-2 rounded-full text-xs font-extrabold border cursor-pointer transition ${
+                              wizData.guests === preset
+                                ? "bg-[#161616] text-[#ffadd9] border-[#161616]"
+                                : "bg-white text-[#161616] border-[#E4E7EC] hover:border-[#161616]"
+                            }`}
+                          >
+                            {preset} guests
+                          </button>
+                        ))}
+                      </div>
+                      <div className="space-y-2">
+                        <label className="pf-label mb-0">Estimated Guests</label>
+                        <input
+                          autoFocus
+                          className="pf-input"
+                          style={{ marginBottom: 0, minHeight: 52, padding: "12px 16px" }}
+                          type="number"
+                          min={1}
+                          value={wizData.guests}
+                          onChange={(e) => setWizData((w) => ({ ...w, guests: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              setWizErr("")
+                              setState((p) => ({ ...p, step: 4 }))
+                            }
+                          }}
+                        />
+                      </div>
                     </div>
-                    <input
-                      autoFocus
-                      className="pf-input"
-                      style={{ marginBottom: 0 }}
-                      type="number"
-                      min={1}
-                      value={wizData.guests}
-                      onChange={(e) => setWizData((w) => ({ ...w, guests: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        className="pf-btn pf-btn-primary w-full py-3.5"
+                        onClick={() => {
                           setWizErr("")
                           setState((p) => ({ ...p, step: 4 }))
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="pf-btn pf-btn-primary w-full"
-                      onClick={() => {
-                        setWizErr("")
-                        setState((p) => ({ ...p, step: 4 }))
-                      }}
-                    >
-                      Continue <ArrowRight size={16} />
-                    </button>
-                  </>
+                        }}
+                      >
+                        Continue <ArrowRight size={16} />
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
 
                 {state.step === 4 ? (
-                  <>
-                    <div>
-                      <span className="pf-chip pf-chip-pink mb-2">Step 5 · Location</span>
-                      <h2 className="text-2xl font-extrabold text-[#161616]">Where will it take place?</h2>
-                      <p className="text-xs text-[#475467] mt-1">Enter a city, neighborhood, or venue name.</p>
+                  <div className="space-y-7">
+                    <div className="space-y-2.5">
+                      <span className="pf-chip pf-chip-pink">Step 5 · Location</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#161616] leading-tight">
+                        Where will it take place?
+                      </h2>
+                      <p className="text-sm text-[#475467] leading-relaxed">
+                        Enter a city, neighborhood, or venue name.
+                      </p>
                     </div>
-                    <input
-                      autoFocus
-                      type="text"
-                      className="pf-input"
-                      style={{ marginBottom: 0 }}
-                      placeholder="e.g. Victoria Island, Lagos"
-                      value={wizData.loc}
-                      onChange={(e) => setWizData((w) => ({ ...w, loc: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <label className="pf-label mb-0">Event Location</label>
+                        <input
+                          autoFocus
+                          type="text"
+                          className="pf-input"
+                          style={{ marginBottom: 0, minHeight: 52, padding: "12px 16px" }}
+                          placeholder="e.g. Victoria Island, Lagos"
+                          value={wizData.loc}
+                          onChange={(e) => setWizData((w) => ({ ...w, loc: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              if (!wizData.loc.trim()) {
+                                setWizErr("Please enter a location.")
+                                return
+                              }
+                              setWizErr("")
+                              setState((p) => ({ ...p, step: 5 }))
+                            }
+                          }}
+                        />
+                      </div>
+                      {state.type === "pro" && state.clients.length > 0 ? (
+                        <div className="space-y-2">
+                          <label className="pf-label mb-0">Client</label>
+                          <select
+                            className="pf-input"
+                            style={{ marginBottom: 0, minHeight: 52, padding: "12px 16px" }}
+                            value={wizData.client}
+                            onChange={(e) => setWizData((w) => ({ ...w, client: e.target.value }))}
+                          >
+                            {state.clients.map((c) => (
+                              <option key={c.n} value={c.n}>
+                                {c.n}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : null}
+                      {wizErr ? <p className="text-xs font-semibold text-[#D92D20] pt-1">{wizErr}</p> : null}
+                    </div>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        className="pf-btn pf-btn-primary w-full py-3.5"
+                        onClick={() => {
                           if (!wizData.loc.trim()) {
                             setWizErr("Please enter a location.")
                             return
                           }
                           setWizErr("")
                           setState((p) => ({ ...p, step: 5 }))
-                        }
-                      }}
-                    />
-                    {state.type === "pro" && state.clients.length > 0 ? (
-                      <div>
-                        <label className="pf-label">Client</label>
-                        <select
-                          className="pf-input"
-                          style={{ marginBottom: 0 }}
-                          value={wizData.client}
-                          onChange={(e) => setWizData((w) => ({ ...w, client: e.target.value }))}
-                        >
-                          {state.clients.map((c) => (
-                            <option key={c.n} value={c.n}>
-                              {c.n}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ) : null}
-                    {wizErr ? <p className="text-xs font-semibold text-[#D92D20]">{wizErr}</p> : null}
-                    <button
-                      type="button"
-                      className="pf-btn pf-btn-primary w-full"
-                      onClick={() => {
-                        if (!wizData.loc.trim()) {
-                          setWizErr("Please enter a location.")
-                          return
-                        }
-                        setWizErr("")
-                        setState((p) => ({ ...p, step: 5 }))
-                      }}
-                    >
-                      Continue <ArrowRight size={16} />
-                    </button>
-                  </>
+                        }}
+                      >
+                        Continue <ArrowRight size={16} />
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
 
                 {state.step === 5 ? (
-                  <>
-                    <div>
-                      <span className="pf-chip pf-chip-pink mb-2">Step 6 · Budget</span>
-                      <h2 className="text-2xl font-extrabold text-[#161616]">Set your event budget</h2>
-                      <p className="text-xs text-[#475467] mt-1">Choose auto-allocation or allocate manually.</p>
+                  <div className="space-y-7">
+                    <div className="space-y-2.5">
+                      <span className="pf-chip pf-chip-pink">Step 6 · Budget</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#161616] leading-tight">
+                        Set your event budget
+                      </h2>
+                      <p className="text-sm text-[#475467] leading-relaxed">
+                        Choose auto-allocation or allocate manually.
+                      </p>
                     </div>
-                    <div>
-                      <label className="pf-label">Total Budget ({currencySymbol})</label>
-                      <input
-                        autoFocus
-                        className="pf-input"
-                        style={{ marginBottom: 0 }}
-                        type="number"
-                        value={wizData.budget}
-                        onChange={(e) => setWizData((w) => ({ ...w, budget: e.target.value }))}
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      {(
-                        [
-                          ["auto", Wand2, "Auto-allocate", "Suggested category splits"],
-                          ["manual", SlidersHorizontal, "Manual", "Allocate everything yourself"],
-                        ] as const
-                      ).map(([m, Icon, title, desc]) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setWizData((w) => ({ ...w, mode: m }))}
-                          className={`pf-select-card text-left ${wizData.mode === m ? "pf-selected" : ""}`}
-                        >
-                          <span className="pf-icon-badge pf-icon-ink mb-2">
-                            <Icon size={16} />
-                          </span>
-                          <strong className="text-sm text-[#161616] block">{title}</strong>
-                          <span className="text-[11px] text-[#475467]">{desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                    {wizData.mode === "auto" && Number(wizData.budget) > 0 ? (
-                      <div className="p-3.5 rounded-xl bg-[#fdf4e8] border border-[#E4E7EC] space-y-2">
-                        <div className="text-xs font-bold text-[#161616]">
-                          Suggested {wizData.cat} allocation (editable anytime)
-                        </div>
-                        {(EVENT_BUDGET_TEMPLATES[wizData.cat] ?? EVENT_BUDGET_TEMPLATES.Wedding).map((item) => (
-                          <div key={item.name} className="flex justify-between items-center text-xs text-[#475467]">
-                            <span className="inline-flex items-center gap-2">
-                              <CategoryIcon cat={item.name} size={13} />
-                              {item.name} ({item.pct}%)
+                    <div className="space-y-5">
+                      <div className="space-y-2">
+                        <label className="pf-label mb-0">Total Budget ({currencySymbol})</label>
+                        <input
+                          autoFocus
+                          className="pf-input"
+                          style={{ marginBottom: 0, minHeight: 52, padding: "12px 16px" }}
+                          type="number"
+                          value={wizData.budget}
+                          onChange={(e) => setWizData((w) => ({ ...w, budget: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3.5">
+                        {(
+                          [
+                            ["auto", Wand2, "Auto-allocate", "Suggested category splits"],
+                            ["manual", SlidersHorizontal, "Manual", "Allocate everything yourself"],
+                          ] as const
+                        ).map(([m, Icon, title, desc]) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setWizData((w) => ({ ...w, mode: m }))}
+                            className={`pf-select-card text-left space-y-1.5 ${wizData.mode === m ? "pf-selected" : ""}`}
+                          >
+                            <span className="pf-icon-badge pf-icon-ink mb-2">
+                              <Icon size={16} />
                             </span>
-                            <b className="text-[#161616] tabular-nums">
-                              {money((Number(wizData.budget) * item.pct) / 100)}
-                            </b>
-                          </div>
+                            <strong className="text-sm text-[#161616] block">{title}</strong>
+                            <span className="text-xs text-[#475467] block leading-snug">{desc}</span>
+                          </button>
                         ))}
                       </div>
-                    ) : null}
-                    {wizErr ? <p className="text-xs font-semibold text-[#D92D20]">{wizErr}</p> : null}
-                    <button
-                      type="button"
-                      className="pf-btn pf-btn-primary pf-cta-float w-full"
-                      onClick={() => {
-                        const b = Number(wizData.budget)
-                        if (!(b > 0)) {
-                          setWizErr("Enter a budget greater than 0.")
-                          return
-                        }
-                        const created = buildEvent(state.nextId, {
-                          name: wizData.name.trim(),
-                          cat: wizData.cat,
-                          date: wizData.date,
-                          loc: wizData.loc.trim(),
-                          guests: Number(wizData.guests) || 100,
-                          budget: b,
-                          mode: wizData.mode,
-                          client: state.type === "pro" ? wizData.client || null : null,
-                        })
-                        setState((prev) => ({
-                          ...prev,
-                          nextId: prev.nextId + 1,
-                          events: [...prev.events, created],
-                          cur: created.id,
-                          screen: "ws",
-                          tab: "overview",
-                        }))
-                        triggerToast("Event workspace created")
-                      }}
-                    >
-                      Create Event Workspace
-                    </button>
-                  </>
+                      {wizData.mode === "auto" && Number(wizData.budget) > 0 ? (
+                        <div className="p-4 sm:p-5 rounded-2xl bg-[#fdf4e8] border border-[#E4E7EC] space-y-2.5">
+                          <div className="text-xs font-extrabold text-[#161616] pb-1">
+                            Suggested {wizData.cat} allocation (editable anytime)
+                          </div>
+                          {(EVENT_BUDGET_TEMPLATES[wizData.cat] ?? EVENT_BUDGET_TEMPLATES.Wedding).map((item) => (
+                            <div key={item.name} className="flex justify-between items-center text-xs text-[#475467] py-0.5">
+                              <span className="inline-flex items-center gap-2">
+                                <CategoryIcon cat={item.name} size={13} />
+                                {item.name} ({item.pct}%)
+                              </span>
+                              <b className="text-[#161616] tabular-nums">
+                                {money((Number(wizData.budget) * item.pct) / 100)}
+                              </b>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {wizErr ? <p className="text-xs font-semibold text-[#D92D20]">{wizErr}</p> : null}
+                    </div>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        className="pf-btn pf-btn-primary pf-cta-float w-full py-3.5"
+                        onClick={() => {
+                          const b = Number(wizData.budget)
+                          if (!(b > 0)) {
+                            setWizErr("Enter a budget greater than 0.")
+                            return
+                          }
+                          const created = buildEvent(state.nextId, {
+                            name: wizData.name.trim(),
+                            cat: wizData.cat,
+                            date: wizData.date,
+                            loc: wizData.loc.trim(),
+                            guests: Number(wizData.guests) || 100,
+                            budget: b,
+                            mode: wizData.mode,
+                            client: state.type === "pro" ? wizData.client || null : null,
+                          })
+                          setState((prev) => ({
+                            ...prev,
+                            nextId: prev.nextId + 1,
+                            events: [...prev.events, created],
+                            cur: created.id,
+                            screen: "ws",
+                            tab: "overview",
+                          }))
+                          triggerToast("Event workspace created")
+                        }}
+                      >
+                        Create Event Workspace
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
               </div>
             </div>
@@ -5532,25 +5584,25 @@ export default function PlanforiWebApp({
                           </div>
                           <p className="text-xs text-[#475467] truncate mt-0.5">{fullWebsiteUrl}</p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                           <button
                             type="button"
                             onClick={() => {
                               setWebsiteWizardStep(0)
                               setWebsiteWizardOpen(true)
                             }}
-                            className="pf-btn pf-btn-primary px-4 py-2 text-xs"
+                            className="pf-btn pf-btn-primary px-3 sm:px-4 py-2 text-xs justify-center"
                           >
-                            <Pencil size={13} /> Edit Website Details
+                            <Pencil size={13} /> Edit Details
                           </button>
                           <button
                             type="button"
                             onClick={() => setWebsiteStudioOpen((v) => !v)}
-                            className={`pf-btn px-4 py-2 text-xs ${
+                            className={`pf-btn px-3 sm:px-4 py-2 text-xs justify-center ${
                               websiteStudioOpen ? "pf-action-dark" : "pf-btn-outline"
                             }`}
                           >
-                            <SlidersHorizontal size={13} /> {websiteStudioOpen ? "Hide Customize" : "Customize Look & Sections"}
+                            <SlidersHorizontal size={13} /> {websiteStudioOpen ? "Hide Studio" : "Customize"}
                           </button>
                           <button
                             type="button"
@@ -5558,17 +5610,17 @@ export default function PlanforiWebApp({
                               if (navigator.clipboard) navigator.clipboard.writeText(fullWebsiteUrl).catch(() => {})
                               triggerToast("Website URL copied")
                             }}
-                            className="pf-btn pf-btn-outline px-4 py-2 text-xs"
+                            className="pf-btn pf-btn-outline px-3 sm:px-4 py-2 text-xs justify-center"
                           >
-                            <Copy size={13} /> Copy Website URL
+                            <Copy size={13} /> Copy URL
                           </button>
                           <a
                             href={localLivePath}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="pf-action-dark inline-flex items-center gap-1.5 px-4 py-2"
+                            className="pf-action-dark inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2"
                           >
-                            <ExternalLink size={13} /> Go to Website
+                            <ExternalLink size={13} /> Open Site
                           </a>
                         </div>
                       </div>
@@ -6157,7 +6209,9 @@ export default function PlanforiWebApp({
                             <p className="text-xs text-[#475467]">
                               Show, hide, and reorder sections on your guest website.
                             </p>
-                            {site.sections.map(([secKey, enabled], idx) => (
+                            {site.sections
+                              .filter(([k]) => k !== "gallery" && k !== "invitation")
+                              .map(([secKey, enabled], idx) => (
                               <div
                                 key={secKey}
                                 className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#161616] bg-[#fdf4e8]"
@@ -6354,91 +6408,32 @@ export default function PlanforiWebApp({
                         </div>
 
                         <div className="p-6 space-y-6" style={{ background: site.surfaceColor }}>
-                          {site.envelope ? (
-                            <div className="py-2">
-                              <WaxSealEnvelope
-                                coupleNames={site.coupleNames}
-                                initials={site.coupleNames
-                                  .split(/&|and|\s+/)
-                                  .filter(Boolean)
-                                  .slice(0, 2)
-                                  .map((w) => w[0]?.toUpperCase() || "")
-                                  .join(" & ")}
-                                families={site.families}
-                                inviteText={site.inviteText}
-                                dateText={formatDate(currentEvent.date)}
-                                venueAddress={site.venueAddress}
-                                primaryColor={site.primaryColor}
-                                accentColor={site.accentColor}
-                                scriptFont={site.scriptFont}
-                                headFont={site.headFont}
-                                radiusPx={`${site.radius}px`}
-                                showFlorals={site.showFlorals}
-                              />
-                            </div>
-                          ) : null}
                           {site.showStory ? (
-                            <div className="p-4 rounded-2xl bg-white border border-[#161616] grid sm:grid-cols-3 gap-4 items-center">
+                            <div className="p-4 rounded-2xl bg-white border border-stone-200 grid sm:grid-cols-3 gap-4 items-center">
                               {site.storyImageUrl ? (
                                 <img
                                   src={site.storyImageUrl}
                                   alt={site.storyTitle}
-                                  className="w-full h-32 rounded-xl object-cover border border-[#161616]"
+                                  className="w-full h-32 rounded-xl object-cover border border-stone-200"
                                 />
-                              ) : null}
-                              <div className={site.storyImageUrl ? "sm:col-span-2" : "sm:col-span-3"}>
-                                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616]">
+                              ) : (
+                                <div className="w-full h-32 rounded-xl bg-stone-100 border border-dashed border-stone-300 flex items-center justify-center text-stone-400">
+                                  <Camera size={24} />
+                                </div>
+                              )}
+                              <div className="sm:col-span-2">
+                                <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900">
                                   {site.storyTitle}
                                 </h3>
-                                <p className="text-xs text-[#475467] mt-1.5 leading-relaxed">
+                                <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
                                   {site.storyText}
                                 </p>
                               </div>
                             </div>
                           ) : null}
 
-                          {site.showGallery && (site.galleryUrls.length > 0 || (currentEvent.galleryPhotos ?? []).length > 0) ? (
-                            <div>
-                              <div className="flex items-center justify-between gap-2 mb-2">
-                                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616] flex items-center gap-1.5">
-                                  <Camera size={14} className="text-[#e0559f]" />
-                                  Digital Occasion Gallery
-                                </h3>
-                                <span className="text-[11px] font-bold text-[#475467]">
-                                  QR-ready live album
-                                </span>
-                              </div>
-                              <div className="grid grid-cols-3 gap-2.5">
-                                {site.galleryUrls
-                                  .filter((url) => Boolean(url && url.trim()))
-                                  .map((url, idx) => (
-                                  <img
-                                    key={`g_${idx}`}
-                                    src={url}
-                                    alt={`Moment ${idx + 1}`}
-                                    className="w-full h-24 rounded-xl object-cover border border-[#161616]"
-                                  />
-                                ))}
-                                {(currentEvent.galleryPhotos ?? [])
-                                  .filter((photo) => Boolean(photo.url && photo.url.trim()))
-                                  .map((photo) => (
-                                  <div key={photo.id} className="relative rounded-xl overflow-hidden border border-[#161616]">
-                                    <img
-                                      src={photo.url}
-                                      alt={photo.caption || photo.uploadedBy}
-                                      className="w-full h-24 object-cover"
-                                    />
-                                    <div className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[10px] px-2 py-0.5 truncate">
-                                      By {photo.uploadedBy}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ) : null}
-
                           <div>
-                            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#161616] mb-2">
+                            <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900 mb-2">
                               Event Schedule
                             </h3>
                             <div className="grid sm:grid-cols-3 gap-2.5">
