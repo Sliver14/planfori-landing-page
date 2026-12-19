@@ -17,6 +17,7 @@ export interface PlanDefinition {
   key: PlanKey
   name: string
   priceUsd: number
+  priceNgn: number
   tagline: string
   maxEvents: number | null
   maxGuestsPerEvent: number | null
@@ -26,11 +27,18 @@ export interface PlanDefinition {
 
 export const PLAN_ORDER: PlanKey[] = ["premium", "concierge", "planners"]
 
+export const USD_TO_NGN_RATE = 1550
+
+export function formatNgn(amount: number): string {
+  return `₦${Math.round(amount).toLocaleString("en-NG")}`
+}
+
 export const PLANS: Record<PlanKey, PlanDefinition> = {
   starter: {
     key: "starter",
     name: "Starter",
     priceUsd: 9,
+    priceNgn: 9 * USD_TO_NGN_RATE,
     tagline: "14-day free trial · For focused single-event planning",
     maxEvents: 1,
     maxGuestsPerEvent: 100,
@@ -45,6 +53,7 @@ export const PLANS: Record<PlanKey, PlanDefinition> = {
     key: "premium",
     name: "Premium",
     priceUsd: 24,
+    priceNgn: 24 * USD_TO_NGN_RATE,
     tagline: "14-day free trial · Most popular",
     maxEvents: 3,
     maxGuestsPerEvent: 500,
@@ -69,6 +78,7 @@ export const PLANS: Record<PlanKey, PlanDefinition> = {
     key: "concierge",
     name: "Concierge",
     priceUsd: 59,
+    priceNgn: 59 * USD_TO_NGN_RATE,
     tagline: "14-day free trial · Priority coordination",
     maxEvents: 10,
     maxGuestsPerEvent: null,
@@ -93,6 +103,7 @@ export const PLANS: Record<PlanKey, PlanDefinition> = {
     key: "planners",
     name: "Planners",
     priceUsd: 49,
+    priceNgn: 49 * USD_TO_NGN_RATE,
     tagline: "14-day free trial · Built for agencies & pros",
     maxEvents: null,
     maxGuestsPerEvent: null,
@@ -117,6 +128,7 @@ export const PLANS: Record<PlanKey, PlanDefinition> = {
     key: "vendor_free",
     name: "Vendors Free",
     priceUsd: 0,
+    priceNgn: 0,
     tagline: "Free forever for event vendors",
     maxEvents: 1,
     maxGuestsPerEvent: 100,

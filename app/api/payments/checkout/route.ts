@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server"
 import { initializePaystackTransaction, isPaystackConfigured } from "@/lib/payments/paystack"
+import { PLANS, type PlanKey } from "@/lib/plans"
 
 export const runtime = "nodejs"
 
-const PLAN_PRICES_USD: Record<string, number> = {
-  starter: 9,
-  premium: 24,
-  concierge: 59,
-  planners: 49,
+const PLAN_PRICES_NGN: Record<string, number> = {
+  starter: PLANS.starter.priceNgn,
+  premium: PLANS.premium.priceNgn,
+  concierge: PLANS.concierge.priceNgn,
+  planners: PLANS.planners.priceNgn,
 }
 
 export async function POST(request: Request) {
@@ -28,15 +29,15 @@ export async function POST(request: Request) {
 
     const email = (body.email || "guest@planfori.com").trim()
     const currency: "NGN" | "GHS" | "USD" =
-      body.currency === "GHS" || body.currency === "NGN" ? body.currency : "USD"
+      body.currency === "GHS" || body.currency === "USD" ? body.currency : "NGN"
     const origin = (body.origin || "https://planfori.com").replace(/\/+$/, "")
     const reference = `pf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 
     const isGift = body.type === "gift"
-    const planKey = (body.plan || "premium").toLowerCase()
+    const planKey = (body.plan || "premium").toLowerCase() as PlanKey
     const amountMajor = isGift
       ? Math.max(1, Number(body.amount) || 0)
-      : PLAN_PRICES_USD[planKey] ?? 24
+      : PLAN_PRICES_NGN[planKey] ?? PLANS.premium.priceNgn
 
     if (!isPaystackConfigured()) {
       return NextResponse.json(

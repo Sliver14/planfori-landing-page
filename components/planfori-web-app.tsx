@@ -68,6 +68,7 @@ import { COUNTRIES, getCurrencyForCountry, normalizeCountryName } from "@/lib/co
 import { uploadImageWithR2Fallback, uploadMediaWithR2Fallback } from "@/lib/storage/client-upload"
 import {
   canAccessFeature,
+  formatNgn,
   normalizePlanKey,
   PLANS,
   PLAN_ORDER,
@@ -1464,7 +1465,7 @@ export default function PlanforiWebApp({
         </div>
         <div>
           <span className="pf-chip pf-chip-pink mb-2">
-            {planDef.name} Feature · ${planDef.priceUsd}/mo
+            {planDef.name} Feature · {formatNgn(planDef.priceNgn)}/mo
           </span>
           <h3 className="text-xl font-extrabold text-[#161616] mt-1">{title}</h3>
           <p className="text-xs sm:text-sm text-[#475467] mt-1.5 max-w-md mx-auto leading-relaxed">
@@ -1477,7 +1478,7 @@ export default function PlanforiWebApp({
             className="pf-btn pf-btn-primary pf-cta-float"
             onClick={() => setUpgradeModal({ reason: desc, highlightPlan: reqPlan })}
           >
-            <Crown size={15} /> Upgrade to {planDef.name} (${planDef.priceUsd}/mo)
+            <Crown size={15} /> Upgrade to {planDef.name} ({formatNgn(planDef.priceNgn)}/mo)
           </button>
         </div>
       </div>
@@ -1846,7 +1847,7 @@ export default function PlanforiWebApp({
                     Selected Plan
                   </span>
                   <span className="text-[11px] font-semibold text-[#b8357c]">
-                    ${PLANS[state.plan || "premium"]?.priceUsd ?? 24}/mo after 14d trial
+                    {formatNgn(PLANS[state.plan || "premium"]?.priceNgn ?? 37200)}/mo after 14d trial
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -3803,8 +3804,8 @@ export default function PlanforiWebApp({
                                 </div>
                                 <h2 className="text-base font-extrabold text-[#161616] mt-0.5">
                                   {entitlements.definition.name}
-                                  {entitlements.definition.priceUsd > 0
-                                    ? ` · $${entitlements.definition.priceUsd}/mo`
+                                  {entitlements.definition.priceNgn > 0
+                                    ? ` · ${formatNgn(entitlements.definition.priceNgn)}/mo`
                                     : " · Free"}
                                 </h2>
                                 <p className="text-xs text-[#475467]">
@@ -7700,7 +7701,7 @@ export default function PlanforiWebApp({
                       <div className="flex items-baseline justify-between gap-2">
                         <h4 className="text-base font-extrabold text-[#161616]">{def.name}</h4>
                         <strong className="text-xl font-black text-[#161616]">
-                          ${def.priceUsd}
+                          {formatNgn(def.priceNgn)}
                           <span className="text-xs font-semibold text-[#475467]">/mo</span>
                         </strong>
                       </div>

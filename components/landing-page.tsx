@@ -644,7 +644,7 @@ export default function LandingPage() {
               <div className="lp-plan hot">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
                   <h3>Premium</h3>
-                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$24<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>₦37,200<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
                 </div>
                 <p>14-day free trial · Most popular</p>
                 <ul>
@@ -661,7 +661,7 @@ export default function LandingPage() {
               <div className="lp-plan">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
                   <h3>Concierge</h3>
-                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$59<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>₦91,450<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
                 </div>
                 <p>14-day free trial · Priority support</p>
                 <ul>
@@ -677,7 +677,7 @@ export default function LandingPage() {
               <div className="lp-plan">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
                   <h3>Planners</h3>
-                  <strong style={{ fontSize: 24, fontWeight: 900 }}>$49<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
+                  <strong style={{ fontSize: 24, fontWeight: 900 }}>₦75,950<span style={{ fontSize: 13, fontWeight: 600 }}>/mo</span></strong>
                 </div>
                 <p>14-day free trial · Agencies &amp; pros</p>
                 <ul>
@@ -863,9 +863,9 @@ export default function LandingPage() {
                     value={selectedPlan}
                     onChange={(e) => setSelectedPlan(e.target.value)}
                   >
-                    <option value="concierge">Concierge ($59/mo)</option>
-                    <option value="premium">Premium ($24/mo)</option>
-                    <option value="planners">Planners ($49/mo)</option>
+                    <option value="concierge">Concierge (₦91,450/mo)</option>
+                    <option value="premium">Premium (₦37,200/mo)</option>
+                    <option value="planners">Planners (₦75,950/mo)</option>
                     <option value="not_sure">Custom / Not sure</option>
                   </select>
                 </div>
